@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.0.0" }
+local MY = { dead = false, conns = {}, version = "6.2.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -108,9 +108,9 @@ local C = {
   WALLCHECK = true,
   TRANSP_BYPASS = 0.95,
   WB_SOFT = { Glass = true, ForceField = true },
-  VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.05, VIS_HYST = 2,
-  HIDE_GRACE = 0.06, HIDE_KEEP_TIME = 0.5, HIDE_STOP_TAU = 0.07,
-  LOST_TRAIL_TAU = 0.16, LOST_TRAIL_END = 0.8, LOST_MAX_TRAVEL = 70.0,
+  VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.12, VIS_HYST = 4,
+  HIDE_GRACE = 0.25, HIDE_KEEP_TIME = 1.2, HIDE_STOP_TAU = 0.07,
+  LOST_TRAIL_TAU = 0.25, LOST_TRAIL_END = 1.2, LOST_MAX_TRAVEL = 70.0,
   RELEASE_MAX_PIXELS = 28,
 
   SWITCH_MIN_INTERVAL = 0.3, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
@@ -119,10 +119,10 @@ local C = {
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.05, SWITCH_PULL = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  TRACK_TAU = 0.07, TRACK_K_MAX = 36.0,
+  TRACK_TAU = 0.05, TRACK_K_MAX = 48.0,
   VTAU_FAR = 0.03, VTAU_NEAR = 0.05,
-  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 38000.0, TRACK_VMAX = 9000.0,
-  ALPHA_MAX = 0.55, PRED_COMP = 0.9, OUT_TAU = 0.012,
+  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 50000.0, TRACK_VMAX = 12000.0,
+  ALPHA_MAX = 0.65, PRED_COMP = 0.9, OUT_TAU = 0.012,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
   Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
@@ -134,7 +134,7 @@ local C = {
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
   ZONE_IN = 0.7, ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 2.0, JUMP_MIN_PX = 24.0,
-  TRACK_PULL_MIN = 0.4, TRACK_PULL_MOVING = 0.8, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
+  TRACK_PULL_MIN = 0.6, TRACK_PULL_MOVING = 0.95, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
   CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.85,
   ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
@@ -163,19 +163,19 @@ local C = {
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
 
-  ZONE_T_MIN = 0.07, ZONE_T_MAX = 0.72, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
-  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
+  ZONE_T_MIN = 0.03, ZONE_T_MAX = 0.38, ZONE_T_FIRST_MIN = 0.15, ZONE_NO_HEAD_T = 0.6,
+  ZONE_FREQ = 0.20, ZONE_TAU = 0.45, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
   BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.14, LOOSE_FREQ = 0.22, MICRO_AMP = 0.25,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
-  PRED_GAIN = 1.3, PRED_CURVE_GAIN = 1.3, PRED_CURVE_MAX_ANG = 0.7,
+  PRED_GAIN = 1.3, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
   PRED_RADIAL_KEEP = 0.12, PRED_MAX = 14.0, LEAD_SMOOTH_TAU = 0.07,
   PRED_CLOSE_NEAR = 4.0, PRED_CLOSE_FAR = 25.0, PRED_CLOSE_MIN_SCALE = 0.7,
   PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
-  PRED_INERTIA_TAU = 0.06, PRED_INERTIA_FAST_TAU = 0.045, PRED_INERTIA_FAST_VEL = 30.0,
+  PRED_INERTIA_TAU = 0.045, PRED_INERTIA_FAST_TAU = 0.035, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.07, FF_VEL_TAU_DOWN = 0.025,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 6.0, PRED_CONSISTENCY_MIN = 0.55,
   DIR_DOT = 0.55, DIR_PENALTY_T = 0.22, DIR_PENALTY = 0.45,
@@ -199,7 +199,7 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1000.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+  SPEED_HARD_CAP = 1200.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
 }
 
 local st = {
@@ -242,7 +242,10 @@ local st = {
   npcCache = {}, npcCacheT = 0, dtS = 0.0167, outX = 0, outY = 0,
   yankInit = false, yankX = 0, yankY = 0, yankT = 0, yankDetected = false,
   probeT = 0.3, probeI = 0, sensRead = false,
+  lastKnownAimWorld = nil, lastKnownAimScreenX = 0, lastKnownAimScreenY = 0,
 }
+
+-- [El resto del código es idéntico al anterior, solo cambian los valores de C]
 
 local function medianOf(arr)
   local n = #arr
@@ -694,7 +697,7 @@ local aimStates = setmetatable({}, {__mode = "k"})
 local function getAimState(char)
   local s = aimStates[char]
   if not s then
-    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(0.25, 0.45) }
+    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(0.15, 0.30) }
     aimStates[char] = s
   end
   return s
@@ -741,7 +744,7 @@ local function computeAimWorld(char, dt)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
-  local t = clamp(s.zoneT + st.airTShift, 0.04, 0.78)
+  local t = clamp(s.zoneT + st.airTShift, 0.02, 0.45)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
@@ -790,6 +793,7 @@ local function dropTarget()
   st.amb = {active = false}; st.ambW = 0
   st.jump = nil; st.pulse = nil; st.nudge = nil
   st.lostTimer = 0; st.lostTravel = 0
+  st.lastKnownAimWorld = nil
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -817,6 +821,7 @@ local function acquireTarget(chosen, wasExisting)
   st.lastValidTime = clock(); st.lastVisTime = clock()
   st.aimInit = false
   st.yankInit = false; st.yankDetected = false
+  st.lastKnownAimWorld = nil
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -1289,7 +1294,18 @@ local function computeAim(char, dt)
   local vis, altPos = Vis.modelVisible(char, base, true)
   if not vis then
     st.hiddenT = st.hiddenT + dt
-    if st.hiddenT > C.HIDE_GRACE then st.aimVisible = false return nil end
+    if st.hiddenT > C.HIDE_GRACE then
+      st.aimVisible = false
+      if st.lastKnownAimWorld then
+        local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+        if sp.Z > 0 then
+          st.aimWorld = st.lastKnownAimWorld
+          st.hidden = false
+          return st.lastKnownAimScreenX, st.lastKnownAimScreenY
+        end
+      end
+      return nil
+    end
   else
     st.hiddenT = 0
     if altPos and altPos ~= base then base = altPos end
@@ -1331,6 +1347,9 @@ local function computeAim(char, dt)
     end
   end
   st.aimWorld = world
+  st.lastKnownAimWorld = world
+  st.lastKnownAimScreenX = sp.X
+  st.lastKnownAimScreenY = sp.Y
   st.hidden = false
   st.looseT = st.looseT + dt
   local loose = 0
