@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.2.0" }
+local MY = { dead = false, conns = {}, version = "6.3.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -119,15 +119,15 @@ local C = {
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.05, SWITCH_PULL = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  TRACK_TAU = 0.05, TRACK_K_MAX = 48.0,
+  TRACK_TAU = 0.035, TRACK_K_MAX = 52.0,
   VTAU_FAR = 0.03, VTAU_NEAR = 0.05,
-  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 50000.0, TRACK_VMAX = 12000.0,
-  ALPHA_MAX = 0.65, PRED_COMP = 0.9, OUT_TAU = 0.012,
+  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 65000.0, TRACK_VMAX = 15000.0,
+  ALPHA_MAX = 0.72, PRED_COMP = 0.9, OUT_TAU = 0.008,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
   Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.6,
-  PG_ATTACK = 0.05, PG_RELEASE = 0.10,
+  PG_ATTACK = 0.08, PG_RELEASE = 0.10,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
@@ -140,7 +140,7 @@ local C = {
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.9, REST_DELAY = 0.25,
 
-  RT_SLOW = 0.22, RT_FAST = 0.09, RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.6, RT_JITTER = 0.15,
+  RT_SLOW = 0.15, RT_FAST = 0.06, RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.45, RT_JITTER = 0.15,
   JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
   FIRST_PULL = 0.25, FIRST_FF = 0.25, LOST_PULL = 0.18, LOST_FF = 0.2,
   RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
@@ -175,7 +175,7 @@ local C = {
   PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
-  PRED_INERTIA_TAU = 0.045, PRED_INERTIA_FAST_TAU = 0.035, PRED_INERTIA_FAST_VEL = 30.0,
+  PRED_INERTIA_TAU = 0.032, PRED_INERTIA_FAST_TAU = 0.025, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.07, FF_VEL_TAU_DOWN = 0.025,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 6.0, PRED_CONSISTENCY_MIN = 0.55,
   DIR_DOT = 0.55, DIR_PENALTY_T = 0.22, DIR_PENALTY = 0.45,
@@ -199,7 +199,9 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1200.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+  SPEED_HARD_CAP = 1600.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+
+  DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.35, DIST_SPEED_MULT_FAR = 1.0,
 }
 
 local st = {
@@ -244,8 +246,6 @@ local st = {
   probeT = 0.3, probeI = 0, sensRead = false,
   lastKnownAimWorld = nil, lastKnownAimScreenX = 0, lastKnownAimScreenY = 0,
 }
-
--- [El resto del código es idéntico al anterior, solo cambian los valores de C]
 
 local function medianOf(arr)
   local n = #arr
@@ -1458,6 +1458,15 @@ local function startJump(errX, errY, vffx, vffy, axisX, axisY)
   return true
 end
 
+local function distanceScale()
+  local d = st.targetWorldD or 999
+  if d <= C.DIST_NEAR then return C.DIST_SPEED_MULT_NEAR end
+  if d >= C.DIST_FAR then return C.DIST_SPEED_MULT_FAR end
+  local t = (d - C.DIST_NEAR) / (C.DIST_FAR - C.DIST_NEAR)
+  t = t * t * (3 - 2 * t)
+  return lerp(C.DIST_SPEED_MULT_NEAR, C.DIST_SPEED_MULT_FAR, t)
+end
+
 local function solve(cursor, aimX, aimY, dt)
   local errX, errY = aimX - cursor.X, aimY - cursor.Y
   st.lastErrX, st.lastErrY = errX, errY
@@ -1633,8 +1642,9 @@ local function solve(cursor, aimX, aimY, dt)
   local trendB = C.TREND_BOOST * smoothstep(C.TREND_V0, C.TREND_V1, st.errTrend) * (1 - st.fovG)
   local closeB = C.CLOSE_BOOST_AMT * (1 - smoothstep(C.CLOSE_BOOST_NEAR, C.CLOSE_BOOST_FAR, dist))
   local assistMul = 1 + C.ASSIST_MOVE_GAIN * ((st.assistT > 0) and 1 or 0)
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage
-  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB)
+  local distMul = distanceScale()
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul
+  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
   local kyMul = lerp(1, C.FOV_Y_SCALE, st.fovG)
@@ -1661,7 +1671,7 @@ local function solve(cursor, aimX, aimY, dt)
   local vdx = clamp(exEff * (axA / dtc) + vffx * ffG, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vA = 1 - math.exp(-dtc / vtau)
-  local mdv = C.TRACK_ACCEL * dtc
+  local mdv = C.TRACK_ACCEL * dtc * distMul
   st.vx = st.vx + clamp((vdx - st.vx) * vA, -mdv, mdv)
   st.vy = st.vy + clamp((vdy - st.vy) * vA, -mdv, mdv)
 
