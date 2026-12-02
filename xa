@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.8.0" }
+local MY = { dead = false, conns = {}, version = "6.9.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -203,7 +203,8 @@ local C = {
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.45, DIST_SPEED_MULT_FAR = 1.0,
 
-  FLICK_ENABLE = true, FLICK_THRESHOLD = 20.0, FLICK_GAIN = 1.4, FLICK_TAU = 0.10,
+  FLICK_ENABLE = true, FLICK_THRESHOLD = 25.0, FLICK_GAIN = 0.65, FLICK_TAU = 0.14,
+  FLICK_MAX_RATIO = 0.40,
   MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
   MICRO_CORRECT_GAIN = 0.4, MICRO_CORRECT_TAU = 0.15,
 
@@ -1509,17 +1510,21 @@ end
 local function updateFlickAndMicro(errX, errY, dt)
   local eMag = vlen(errX, errY)
   
+  -- Flick: corrección rápida pero controlada cuando el error es grande
   if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD then
-    local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 3, eMag)
-    local targetFlickVX = errX * C.FLICK_GAIN * flickStrength
-    local targetFlickVY = errY * C.FLICK_GAIN * flickStrength
+    local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 2.5, eMag)
+    -- Cap máximo: el flick nunca puede exceder FLICK_MAX_RATIO del error total
+    local maxFlick = eMag * C.FLICK_MAX_RATIO
+    local targetFlickVX = clamp(errX * C.FLICK_GAIN * flickStrength, -maxFlick, maxFlick)
+    local targetFlickVY = clamp(errY * C.FLICK_GAIN * flickStrength, -maxFlick, maxFlick)
     st.flickVX = expDecay(st.flickVX, targetFlickVX, C.FLICK_TAU, dt)
     st.flickVY = expDecay(st.flickVY, targetFlickVY, C.FLICK_TAU, dt)
   else
-    st.flickVX = expDecay(st.flickVX, 0, C.FLICK_TAU * 2, dt)
-    st.flickVY = expDecay(st.flickVY, 0, C.FLICK_TAU * 2, dt)
+    st.flickVX = expDecay(st.flickVX, 0, C.FLICK_TAU * 1.5, dt)
+    st.flickVY = expDecay(st.flickVY, 0, C.FLICK_TAU * 1.5, dt)
   end
   
+  -- Micro-correction: corrección suave cuando el error es pequeño
   if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
     local microStrength = 1 - smoothstep(C.MICRO_CORRECT_MIN, C.MICRO_CORRECT_MAX, eMag)
     local targetMicroVX = errX * C.MICRO_CORRECT_GAIN * microStrength
