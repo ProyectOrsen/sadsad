@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.9.0" }
+local MY = { dead = false, conns = {}, version = "7.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -110,7 +110,7 @@ local C = {
   WB_SOFT = { Glass = true, ForceField = true },
   VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.12, VIS_HYST = 4,
   HIDE_GRACE = 0.15, HIDE_KEEP_TIME = 0.8, HIDE_STOP_TAU = 0.07,
-  LOST_TRAIL_TAU = 0.25, LOST_TRAIL_END = 0.8, LOST_MAX_TRAVEL = 50.0,
+  LOST_TRAIL_TAU = 0.15, LOST_TRAIL_END = 0.5, LOST_MAX_TRAVEL = 30.0,
   RELEASE_MAX_PIXELS = 20,
 
   SWITCH_MIN_INTERVAL = 0.4, SWITCH_DWELL = 0.15, SWITCH_STEER_SPEED = 180.0,
@@ -203,15 +203,15 @@ local C = {
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.45, DIST_SPEED_MULT_FAR = 1.0,
 
-  FLICK_ENABLE = true, FLICK_THRESHOLD = 25.0, FLICK_GAIN = 0.65, FLICK_TAU = 0.14,
-  FLICK_MAX_RATIO = 0.40,
+  FLICK_ENABLE = true, FLICK_THRESHOLD = 25.0, FLICK_GAIN = 0.45, FLICK_TAU = 0.18,
+  FLICK_MAX_RATIO = 0.35,
   MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
   MICRO_CORRECT_GAIN = 0.4, MICRO_CORRECT_TAU = 0.15,
 
   STATE_CHANGE_DELAY = 0.12, STATE_CHANGE_TAU = 0.25,
   
-  INITIAL_SLOWDOWN_DURATION = 0.4,
-  INITIAL_SLOWDOWN_MIN = 0.3,
+  INITIAL_SLOWDOWN_DURATION = 0.6,
+  INITIAL_SLOWDOWN_MIN = 0.25,
 }
 
 local st = {
@@ -263,6 +263,8 @@ local st = {
   
   initialSlowdown = 0,
 }
+
+
 
 local function medianOf(arr)
   local n = #arr
