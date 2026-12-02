@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "7.6.0" }
+local MY = { dead = false, conns = {}, version = "7.7.0" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -123,15 +123,16 @@ local C = {
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
-  TRACK_TAU = 0.020, TRACK_K_MAX = 70.0,
-  VTAU_FAR = 0.015, VTAU_NEAR = 0.028,
-  TRACK_LAG_COMP = 0.5, TRACK_ACCEL = 110000.0, TRACK_VMAX = 28000.0,
-  ALPHA_MAX = 0.92, PRED_COMP = 0.9, OUT_TAU = 0.003,
+  -- CAMBIOS: tracking más suave, menos brusco
+  TRACK_TAU = 0.028, TRACK_K_MAX = 55.0,
+  VTAU_FAR = 0.020, VTAU_NEAR = 0.032,
+  TRACK_LAG_COMP = 0.5, TRACK_ACCEL = 85000.0, TRACK_VMAX = 22000.0,
+  ALPHA_MAX = 0.82, PRED_COMP = 0.9, OUT_TAU = 0.008,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
   Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.6,
-  PG_ATTACK = 0.12, PG_RELEASE = 0.10,
+  PG_ATTACK = 0.10, PG_RELEASE = 0.10,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
@@ -167,7 +168,6 @@ local C = {
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
 
-  -- CAMBIO PRINCIPAL: ZONE_TAU más bajo para cambio rápido cabeza↔torso
   ZONE_T_MIN = 0.03, ZONE_T_MAX = 0.45, ZONE_T_FIRST_MIN = 0.15, ZONE_NO_HEAD_T = 0.6,
   ZONE_FREQ = 0.35, ZONE_TAU = 0.25, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
   BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
@@ -204,7 +204,7 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 2400.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+  SPEED_HARD_CAP = 2200.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.65, DIST_SPEED_MULT_FAR = 1.0,
 
@@ -215,16 +215,22 @@ local C = {
 
   STATE_CHANGE_DELAY = 0.08, STATE_CHANGE_TAU = 0.20,
   
-  INITIAL_SLOWDOWN_DURATION = 0.25,
-  INITIAL_SLOWDOWN_MIN = 0.35,
+  -- CAMBIO CLAVE: inicio más gradual
+  INITIAL_SLOWDOWN_DURATION = 0.50,
+  INITIAL_SLOWDOWN_MIN = 0.20,
   
   ENEMY_SPEED_DETECT_TAU = 0.12,
   ENEMY_SPEED_MULT_MIN = 1.0,
   ENEMY_SPEED_MULT_MAX = 2.0,
   ENEMY_SPEED_THRESHOLD = 6.0,
   
-  -- NUEVO: multiplicador de velocidad para amigos agregados
   FRIEND_SPEED_MULT = 0.50,
+  
+  -- NUEVO: overshoot limiter
+  OVERSHOOT_ENABLE = true,
+  OVERSHOOT_DETECT_TAU = 0.08,
+  OVERSHOOT_BRAKE = 0.55,
+  OVERSHOOT_MIN_VEL = 80.0,
 }
 
 local st = {
@@ -280,23 +286,19 @@ local st = {
   
   enemySpeedSmooth = 0,
   
-  -- NUEVO: tracking del target actual si es amigo
   currentTargetIsFriend = false,
+  
+  -- NUEVO: overshoot detection
+  prevErrX = 0, prevErrY = 0, overshootDetected = false, overshootTimer = 0,
 }
 
--- NUEVA FUNCIÓN: verificar si el character es un amigo agregado
 local function isAimFriend(char)
   if not char then return false end
   local plr = Players:GetPlayerFromCharacter(char)
   if not plr then return false end
-  
-  -- Verificar por nombre
   if _G.AA_Friends[plr.Name] then return true end
   if _G.AA_Friends[plr.DisplayName] then return true end
-  
-  -- Verificar por userId
   if _G.AA_Friends[plr.UserId] then return true end
-  
   return false
 end
 
@@ -793,11 +795,9 @@ local function computeAimWorld(char, dt)
   s.noiseT = s.noiseT + dt
   local topY = (head and head.Position.Y or root.Position.Y + 2.0) + 0.3
   local botY = root.Position.Y - 2.5
-  -- CAMBIO: ZONE_FREQ más alto para variar más rápido entre cabeza/torso
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
-  -- CAMBIO: ZONE_TAU más bajo para transición más rápida
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
   local t = clamp(s.zoneT + st.airTShift, 0.02, 0.50)
   local y = lerp(topY, botY, t)
@@ -840,6 +840,7 @@ local function resetPrediction()
   st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
   st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
+  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
 end
 
 local function dropTarget()
@@ -859,6 +860,7 @@ local function dropTarget()
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
   st.currentTargetIsFriend = false
+  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -876,7 +878,6 @@ local function acquireTarget(chosen, wasExisting)
   st.evRetries = 0
   st.evState = "wait"
   
-  -- NUEVO: detectar si el target es amigo
   st.currentTargetIsFriend = isAimFriend(chosen.char)
   
   if wasExisting then
@@ -898,6 +899,7 @@ local function acquireTarget(chosen, wasExisting)
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
+  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
 end
 
 local function shouldKeepCurrentTarget(currentChar, currentWorldD)
@@ -1451,6 +1453,45 @@ local function updateEnemySpeed(dt)
   st.enemySpeedSmooth = expDecay(st.enemySpeedSmooth, speed, C.ENEMY_SPEED_DETECT_TAU, dt)
 end
 
+-- NUEVA FUNCIÓN: detectar overshoot (cuando el aimbot se pasa del target)
+local function updateOvershootDetection(errX, errY, dt)
+  if not C.OVERSHOOT_ENABLE then return 1.0 end
+  
+  local eMag = vlen(errX, errY)
+  local prevMag = vlen(st.prevErrX, st.prevErrY)
+  
+  -- Detectar si el error cambió de dirección (el aimbot se pasó)
+  local dotProduct = 0
+  if prevMag > 2 and eMag > 2 then
+    dotProduct = (errX * st.prevErrX + errY * st.prevErrY) / (eMag * prevMag)
+  end
+  
+  -- Si el error cambió de dirección drásticamente Y la velocidad de tracking es alta
+  local trackVel = vlen(st.vx, st.vy)
+  if dotProduct < -0.3 and trackVel > C.OVERSHOOT_MIN_VEL and prevMag > 5 then
+    st.overshootDetected = true
+    st.overshootTimer = C.OVERSHOOT_DETECT_TAU
+  end
+  
+  -- Decrementar timer
+  if st.overshootTimer > 0 then
+    st.overshootTimer = st.overshootTimer - dt
+    if st.overshootTimer <= 0 then
+      st.overshootDetected = false
+    end
+  end
+  
+  -- Guardar error anterior
+  st.prevErrX = errX
+  st.prevErrY = errY
+  
+  -- Retornar multiplicador de freno
+  if st.overshootDetected then
+    return C.OVERSHOOT_BRAKE
+  end
+  return 1.0
+end
+
 local function computeAim(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then 
@@ -1738,11 +1779,13 @@ local function solve(cursor, aimX, aimY, dt)
     st.initialSlowdown = st.initialSlowdown - dt
   end
 
-  -- NUEVO: multiplicador para amigos agregados (solo afecta a ellos)
   local friendMod = 1.0
   if st.currentTargetIsFriend then
     friendMod = C.FRIEND_SPEED_MULT
   end
+  
+  -- NUEVO: detectar overshoot y aplicar freno
+  local overshootMod = updateOvershootDetection(errX, errY, dt)
 
   local restWant = (not busy) and tv < C.REST_VEL and zoneN < C.REST_ZONE and st.evState == "in" and st.ambW < 0.05
   if restWant then st.restT = st.restT + dt else st.restT = 0 end
@@ -1902,8 +1945,8 @@ local function solve(cursor, aimX, aimY, dt)
   local distMul = distanceScale()
   local enemyMul = enemySpeedMult()
   
-  -- CAMBIO CLAVE: aplicar friendMod a kScale y kMax (solo afecta a amigos)
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * initialSlowMod * enemyMul * friendMod
+  -- CAMBIO CLAVE: aplicar overshootMod al tracking
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * initialSlowMod * enemyMul * friendMod * overshootMod
   local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * enemyMul * friendMod
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
@@ -1928,10 +1971,10 @@ local function solve(cursor, aimX, aimY, dt)
   local dtc = math.max(dt, 0.004)
   local axA = math.min(1 - math.exp(-kx * dtc), C.ALPHA_MAX)
   local ayA = math.min(1 - math.exp(-ky * dtc), C.ALPHA_MAX)
-  local vdx = clamp(exEff * (axA / dtc) + vffx * ffG, -C.TRACK_VMAX, C.TRACK_VMAX)
-  local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul, -C.TRACK_VMAX, C.TRACK_VMAX)
+  -- CAMBIO CLAVE: aplicar overshootMod a la velocidad objetivo
+  local vdx = clamp((exEff * (axA / dtc) + vffx * ffG) * overshootMod, -C.TRACK_VMAX, C.TRACK_VMAX)
+  local vdy = clamp((eyEff * (ayA / dtc) + vffy * ffG * kyMul) * overshootMod, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vA = 1 - math.exp(-dtc / vtau)
-  -- CAMBIO CLAVE: aplicar friendMod a mdv (aceleración máxima)
   local mdv = C.TRACK_ACCEL * dtc * distMul * enemyMul * friendMod
   st.vx = st.vx + clamp((vdx - st.vx) * vA, -mdv, mdv)
   st.vy = st.vy + clamp((vdy - st.vy) * vA, -mdv, mdv)
@@ -1957,7 +2000,6 @@ local function solve(cursor, aimX, aimY, dt)
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
   local flickX, flickY = updateFlickAndMicro(errX, errY, dt)
-  -- CAMBIO CLAVE: aplicar friendMod a flicks también
   fx = fx + flickX * engage * friendMod
   fy = fy + flickY * engage * friendMod
 
@@ -2040,6 +2082,7 @@ local function releaseAll()
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
   st.currentTargetIsFriend = false
+  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
 end
 
 local function beginHold()
