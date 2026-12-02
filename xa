@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "10.0.0" }
+local MY = { dead = false, conns = {}, version = "11.0.0" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -60,18 +60,11 @@ local function rotate2D(x, y, ang)
   return x * c - y * s, x * s + y * c
 end
 
--- ============================================================
--- REACTION TIME REALISTA (log-normal-ish, no uniforme)
--- Humano real: ~185ms base, mayoría 180-260, cola ocasional a 350+
--- ============================================================
 local function humanRT(scale)
   scale = scale or 1
   local u = rnd()
-  -- cola sesgada: la mayoría cerca del base, algunos lentos
   local tail = (u ^ 2.1) * 0.115
-  -- micro variación simétrica
   local jitter = (rnd() - 0.5) * 0.038
-  -- de vez en cuando un despiste real
   local lapse = (rnd() < 0.09) and rRange(0.05, 0.13) or 0
   return (0.183 + tail + jitter + lapse) * scale
 end
@@ -158,51 +151,42 @@ table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
 end))
 
 -- ============================================================
--- RUIDO HUMANO NO ARMÓNICO
+-- [NUEVO] WANDER: desvío ANGULAR en pasos irregulares
+-- Rota la dirección del movimiento, NO le suma largo.
+-- Cambia de rumbo cada 28-95ms con transición de 12-38ms.
 -- ============================================================
-local HumanNoise = {}
+local Wander = {}
 do
-  local IRR = {1.0, 1.6180339887, 2.7182818284, 3.1415926535, 4.6692016091,
-               5.4142135623, 6.2831853071, 7.3890560989, 8.5397342227, 9.8696044010}
-  function HumanNoise.new(seed)
-    local self = {
-      t = rnd() * 1000, seed = seed or (rnd() * 9999), layers = {},
-      jumpT = 0, jumpVal = 0, jumpTarget = 0, drift = 0, driftVel = 0,
-    }
-    local n = RNG:NextInteger(4, 6)
-    for i = 1, n do
-      self.layers[i] = {
-        freq = IRR[((i - 1) % #IRR) + 1] * rRange(0.7, 1.4),
-        phase = rnd() * math.pi * 2,
-        amp = 1 / (i ^ rRange(0.55, 0.95)),
-        wobble = rRange(0.05, 0.22),
-        wobbleF = IRR[((i + 3) % #IRR) + 1] * rRange(0.3, 0.8),
-      }
-    end
-    return setmetatable(self, {__index = HumanNoise})
+  function Wander.new()
+    return setmetatable({
+      nextT = 0,
+      angCur = 0, angTgt = 0,
+      magCur = 1, magTgt = 1,
+      tau = 0.02,
+      bias = 0, biasTgt = 0, biasT = 0,
+    }, {__index = Wander})
   end
-  function HumanNoise:step(dt)
-    self.t = self.t + dt
-    self.jumpT = self.jumpT - dt
-    if self.jumpT <= 0 then
-      self.jumpT = rRange(0.035, 0.16)
-      self.jumpTarget = rRange(-1, 1) * rRange(0.25, 1.0)
+  function Wander:step(dt, intensity, angAmp, magAmp)
+    self.nextT = self.nextT - dt
+    if self.nextT <= 0 then
+      self.nextT = rRange(0.028, 0.095)
+      self.angTgt = rRange(-1, 1) * angAmp * intensity
+      self.magTgt = 1 + rRange(-1, 1) * magAmp * intensity
+      self.tau = rRange(0.012, 0.038)
     end
-    self.jumpVal = expDecay(self.jumpVal, self.jumpTarget, rRange(0.012, 0.045), dt)
-    self.driftVel = self.driftVel + rRange(-1, 1) * dt * 2.4
-    self.driftVel = self.driftVel * math.exp(-dt / 0.42)
-    self.drift = clamp(self.drift + self.driftVel * dt, -1, 1)
-    return self:value()
+    self.biasT = self.biasT - dt
+    if self.biasT <= 0 then
+      self.biasT = rRange(0.18, 0.55)
+      self.bias = rRange(-0.35, 0.35)
+    end
+    self.angCur = expDecay(self.angCur, self.angTgt + self.bias * angAmp * 0.4, self.tau, dt)
+    self.magCur = expDecay(self.magCur, self.magTgt, self.tau * 1.3, dt)
+    return self.angCur, self.magCur
   end
-  function HumanNoise:value()
-    local sum, norm = 0, 0
-    for _, L in ipairs(self.layers) do
-      local f = L.freq * (1 + math.sin(self.t * L.wobbleF + L.phase) * L.wobble)
-      sum = sum + math.sin(self.t * f * 2.1 + L.phase) * L.amp
-      norm = norm + L.amp
-    end
-    local base = (norm > 0) and (sum / norm) or 0
-    return clamp(base * 0.62 + self.jumpVal * 0.26 + self.drift * 0.22, -1.35, 1.35)
+  function Wander:reset()
+    self.angCur, self.angTgt = 0, 0
+    self.magCur, self.magTgt = 1, 1
+    self.nextT = 0; self.bias = 0; self.biasT = 0
   end
 end
 
@@ -225,35 +209,38 @@ do
   end
 end
 
+-- ============================================================
+-- SACCADE: ahora con techo duro y fracción reducida
+-- ============================================================
 local Saccade = {}
 do
   function Saccade.new()
     return setmetatable({
       active = false, dx = 0, dy = 0, t = 0, dur = 0, attack = 0, peak = 0,
-      cooldown = rRange(0.02, 0.09), prevOutX = 0, prevOutY = 0,
+      cooldown = rRange(0.03, 0.11), prevOutX = 0, prevOutY = 0,
       shape = 1, asymX = 1, asymY = 1,
     }, {__index = Saccade})
   end
-  function Saccade:fire(errX, errY, eMag, strength)
-    if eMag < 0.4 then return end
+  function Saccade:fire(errX, errY, eMag, maxMag)
+    if eMag < 0.4 or maxMag <= 0.05 then return end
     self.active = true
     self.t = 0
     self.shape = RNG:NextInteger(1, 4)
-    self.dur = rRange(0.045, 0.135)
-    self.attack = self.dur * rRange(0.18, 0.46)
-    self.peak = rRange(0.30, 0.72) * strength
+    self.dur = rRange(0.05, 0.13)
+    self.attack = self.dur * rRange(0.20, 0.45)
     local nx, ny = errX / eMag, errY / eMag
-    local dirX = nx + rRange(-0.55, 0.55) * 0.75
-    local dirY = ny + rRange(-0.55, 0.55) * 0.75
+    local dirX = nx + rRange(-0.40, 0.40) * 0.6
+    local dirY = ny + rRange(-0.40, 0.40) * 0.6
     local dm = vlen(dirX, dirY)
     if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
-    local mag = eMag * self.peak
-    self.asymX = rRange(0.62, 1.38)
-    self.asymY = rRange(0.62, 1.38)
+    -- el pico NUNCA supera maxMag (que viene del presupuesto)
+    local mag = math.min(eMag * rRange(0.16, 0.34), maxMag)
+    self.asymX = rRange(0.82, 1.18)
+    self.asymY = rRange(0.82, 1.18)
     self.dx = dirX * mag * self.asymX
     self.dy = dirY * mag * self.asymY
     self.prevOutX, self.prevOutY = 0, 0
-    self.cooldown = rRange(0.025, 0.115)
+    self.cooldown = rRange(0.035, 0.125)
   end
   function Saccade:step(dt)
     if not self.active then
@@ -282,177 +269,120 @@ do
     self.prevOutX, self.prevOutY = outX, outY
     if self.t >= self.dur then
       self.active = false
-      self.cooldown = rRange(0.025, 0.115)
+      self.cooldown = rRange(0.035, 0.125)
     end
     return ix, iy, true
   end
   function Saccade:ready() return (not self.active) and self.cooldown <= 0 end
   function Saccade:reset()
     self.active = false; self.prevOutX = 0; self.prevOutY = 0
-    self.cooldown = rRange(0.02, 0.09)
+    self.cooldown = rRange(0.03, 0.11)
   end
 end
 
--- ============================================================
--- [NUEVO] RE-ENTRADA POR IMPULSOS
--- Cuando el usuario mueve el mouse y para:
---   1) espera un reaction time REAL
---   2) vuelve con 2-4 impulsos discretos (nunca suave)
---   3) recién ahí retoma el tracking normal
--- ============================================================
 local ReEntry = {}
 do
   function ReEntry.new()
     return setmetatable({
-      state = "idle",       -- idle | wait | pulse | gap
-      t = 0,
-      waitDur = 0,
-      pulsesLeft = 0,
-      pulseDur = 0,
-      pulseDX = 0, pulseDY = 0,
-      prevX = 0, prevY = 0,
-      gapDur = 0,
-      shape = 1,
-      armed = false,        -- se arma cuando el usuario estuvo moviendo
-      armT = 0,
-      cooldown = 0,
-      totalPulses = 0,
+      state = "idle", t = 0, waitDur = 0, pulsesLeft = 0,
+      pulseDur = 0, pulseDX = 0, pulseDY = 0,
+      prevX = 0, prevY = 0, gapDur = 0, shape = 1,
+      armed = false, armT = 0, cooldown = 0, totalPulses = 0,
     }, {__index = ReEntry})
   end
-
   function ReEntry:arm()
-    -- el usuario está moviendo: armar para cuando pare
-    if self.state == "idle" then
-      self.armed = true
-      self.armT = 0.30
-    end
+    if self.state == "idle" then self.armed = true; self.armT = 0.30 end
   end
-
   function ReEntry:trigger(eMag)
     if self.state ~= "idle" then return end
     if self.cooldown > 0 then return end
     self.armed = false
     self.state = "wait"
     self.t = 0
-    -- reaction time real, un poco más largo si el error es grande
     local scale = lerp(0.92, 1.22, clamp(eMag / 90, 0, 1))
     self.waitDur = humanRT(scale)
     self.totalPulses = RNG:NextInteger(2, 4)
     self.pulsesLeft = self.totalPulses
     self.prevX, self.prevY = 0, 0
   end
-
   function ReEntry:cancel()
-    self.state = "idle"
-    self.armed = false
-    self.pulsesLeft = 0
-    self.prevX, self.prevY = 0, 0
-    self.t = 0
+    self.state = "idle"; self.armed = false; self.pulsesLeft = 0
+    self.prevX, self.prevY = 0, 0; self.t = 0
   end
-
-  function ReEntry:reset()
-    self:cancel()
-    self.cooldown = 0
-    self.armT = 0
-  end
-
-  -- devuelve: engageMul (cuánto dejar pasar el tracking continuo), impulseX, impulseY
-  function ReEntry:step(dt, errX, errY, eMag)
+  function ReEntry:reset() self:cancel(); self.cooldown = 0; self.armT = 0 end
+  function ReEntry:step(dt, errX, errY, eMag, budget)
     self.cooldown = math.max(self.cooldown - dt, 0)
-
     if self.armed then
       self.armT = self.armT - dt
       if self.armT <= 0 then self.armed = false end
     end
-
-    if self.state == "idle" then
-      return 1, 0, 0
-    end
-
+    if self.state == "idle" then return 1, 0, 0 end
     self.t = self.t + dt
-
     if self.state == "wait" then
-      -- durante la espera: NO tracking, NO impulso (quieto)
       if self.t >= self.waitDur then
-        self.state = "pulse"
-        self.t = 0
-        self:_newPulse(errX, errY, eMag)
+        self.state = "pulse"; self.t = 0
+        self:_newPulse(errX, errY, eMag, budget)
       end
-      return 0.04, 0, 0
+      return 0.05, 0, 0
     end
-
     if self.state == "pulse" then
       local p = clamp(self.t / self.pulseDur, 0, 1)
       local env
       if self.shape == 1 then
-        -- attack rápido, decay corto
         if p < 0.28 then env = (p / 0.28) ^ 0.55
         else env = math.exp(-(p - 0.28) / 0.72 * 2.2) end
       elseif self.shape == 2 then
         env = math.sin(math.pi * (p ^ 0.68)) ^ 1.2
       else
-        -- escalón con caída
         env = (p < 0.35) and (p / 0.35) * 0.85 or (0.85 * (1 - (p - 0.35) / 0.65 * 0.9))
       end
       local outX, outY = self.pulseDX * env, self.pulseDY * env
       local ix, iy = outX - self.prevX, outY - self.prevY
       self.prevX, self.prevY = outX, outY
-
       if self.t >= self.pulseDur then
         self.pulsesLeft = self.pulsesLeft - 1
         self.prevX, self.prevY = 0, 0
         if self.pulsesLeft <= 0 then
           self.state = "idle"
           self.cooldown = rRange(0.22, 0.55)
-          return 0.35, ix, iy
+          return 0.40, ix, iy
         else
-          self.state = "gap"
-          self.t = 0
-          self.gapDur = rRange(0.035, 0.115)
+          self.state = "gap"; self.t = 0
+          self.gapDur = rRange(0.04, 0.12)
         end
       end
-      -- durante el impulso el tracking continuo está casi apagado
-      return 0.10, ix, iy
+      return 0.12, ix, iy
     end
-
     if self.state == "gap" then
-      -- pausa entre impulsos (acá no se mueve nada)
       if self.t >= self.gapDur then
-        self.state = "pulse"
-        self.t = 0
-        self:_newPulse(errX, errY, eMag)
+        self.state = "pulse"; self.t = 0
+        self:_newPulse(errX, errY, eMag, budget)
       end
-      return 0.05, 0, 0
+      return 0.06, 0, 0
     end
-
     return 1, 0, 0
   end
-
-  function ReEntry:_newPulse(errX, errY, eMag)
+  function ReEntry:_newPulse(errX, errY, eMag, budget)
     self.t = 0
     self.shape = RNG:NextInteger(1, 3)
-    self.pulseDur = rRange(0.055, 0.145)
-    -- cada impulso cubre una fracción del error, con dirección propia
-    local frac
+    self.pulseDur = rRange(0.06, 0.14)
     local idx = self.totalPulses - self.pulsesLeft + 1
-    if idx == 1 then frac = rRange(0.34, 0.56)
-    elseif idx == 2 then frac = rRange(0.30, 0.52)
-    else frac = rRange(0.26, 0.46) end
-
+    local frac
+    if idx == 1 then frac = rRange(0.24, 0.38)
+    elseif idx == 2 then frac = rRange(0.22, 0.36)
+    else frac = rRange(0.20, 0.32) end
     local nx, ny = 0, 0
     if eMag > 0.4 then nx, ny = errX / eMag, errY / eMag end
-    -- desvío por eje, no perpendicular perfecto
-    local dirX = nx + rRange(-0.42, 0.42)
-    local dirY = ny + rRange(-0.42, 0.42)
+    local dirX = nx + rRange(-0.34, 0.34)
+    local dirY = ny + rRange(-0.34, 0.34)
     local dm = vlen(dirX, dirY)
     if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
-
-    local mag = eMag * frac
-    self.pulseDX = dirX * mag * rRange(0.78, 1.22)
-    self.pulseDY = dirY * mag * rRange(0.78, 1.22)
+    -- techo del presupuesto
+    local mag = math.min(eMag * frac, (budget or eMag) * 0.85)
+    self.pulseDX = dirX * mag * rRange(0.88, 1.12)
+    self.pulseDY = dirY * mag * rRange(0.88, 1.12)
     self.prevX, self.prevY = 0, 0
   end
-
   function ReEntry:busy() return self.state ~= "idle" end
 end
 
@@ -465,99 +395,31 @@ do
     if self.holdT > 0 then
       self.holdT = self.holdT - dt
       if self.holdT <= 0 then
-        self.holdScale = 1
-        self.timer = rRange(0.28, 0.95)
+        self.holdScale = 1; self.timer = rRange(0.30, 1.00)
       end
       return self.holdScale
     end
     if not allow then return 1 end
     self.timer = self.timer - dt
     if self.timer <= 0 then
-      self.holdT = rRange(0.022, 0.085)
-      self.holdScale = rRange(0.10, 0.48)
+      self.holdT = rRange(0.025, 0.085)
+      self.holdScale = rRange(0.18, 0.55)
     end
     return self.holdScale
   end
   function Hesitation:reset() self.timer = rRange(0.25, 0.75); self.holdT = 0; self.holdScale = 1 end
 end
 
-local ApproachStyle = {}
-do
-  ApproachStyle.PROFILES = {
-    { name="wide_arc",   latAmp=0.42, latFreq=0.85, vertAmp=0.16, vertFreq=1.35, yLag=0.16, xLead=1.12, saccadeMul=1.00, segCount={2,3} },
-    { name="stepped",    latAmp=0.14, latFreq=2.10, vertAmp=0.22, vertFreq=1.75, yLag=0.09, xLead=0.94, saccadeMul=1.45, segCount={3,5} },
-    { name="vert_swing", latAmp=0.20, latFreq=1.25, vertAmp=0.46, vertFreq=0.72, yLag=0.05, xLead=1.05, saccadeMul=0.85, segCount={2,4} },
-    { name="diag_late",  latAmp=0.30, latFreq=0.55, vertAmp=0.30, vertFreq=0.62, yLag=0.24, xLead=1.22, saccadeMul=1.15, segCount={2,3} },
-    { name="jittery",    latAmp=0.26, latFreq=3.20, vertAmp=0.26, vertFreq=2.85, yLag=0.06, xLead=1.00, saccadeMul=1.65, segCount={4,6} },
-  }
-  function ApproachStyle.new()
-    local self = setmetatable({}, {__index = ApproachStyle})
-    self:reroll()
-    return self
-  end
-  function ApproachStyle:reroll()
-    local idx = RNG:NextInteger(1, #ApproachStyle.PROFILES)
-    self.p = ApproachStyle.PROFILES[idx]
-    self.idx = idx
-    self.latAmp   = self.p.latAmp   * rRange(0.72, 1.32)
-    self.vertAmp  = self.p.vertAmp  * rRange(0.72, 1.32)
-    self.latFreq  = self.p.latFreq  * rRange(0.78, 1.28)
-    self.vertFreq = self.p.vertFreq * rRange(0.78, 1.28)
-    self.yLag     = self.p.yLag     * rRange(0.70, 1.35)
-    self.xLead    = self.p.xLead    * rRange(0.90, 1.12)
-    self.latSign  = (rnd() < 0.5) and -1 or 1
-    self.vertSign = (rnd() < 0.5) and -1 or 1
-    self.phaseX   = rnd() * 6.283
-    self.phaseY   = rnd() * 6.283
-    self.nSeg     = RNG:NextInteger(self.p.segCount[1], self.p.segCount[2])
-    self.segIdx   = 1
-    self.segT     = 0
-    self.segDur   = rRange(0.09, 0.24)
-    self.segGainX = rRange(0.70, 1.35)
-    self.segGainY = rRange(0.70, 1.35)
-    self.remainT  = rRange(0.55, 1.15)
-  end
-  function ApproachStyle:step(dt)
-    self.segT = self.segT + dt
-    self.remainT = self.remainT - dt
-    if self.segT >= self.segDur then
-      self.segT = 0
-      self.segDur = rRange(0.075, 0.26)
-      self.segGainX = rRange(0.62, 1.42)
-      self.segGainY = rRange(0.62, 1.42)
-      self.segIdx = self.segIdx + 1
-      if self.segIdx > self.nSeg then
-        self.segIdx = 1
-        self.latSign = (rnd() < 0.42) and -self.latSign or self.latSign
-        self.vertSign = (rnd() < 0.42) and -self.vertSign or self.vertSign
-      end
-    end
-    if self.remainT <= 0 then
-      local keepIdx = self.idx
-      self:reroll()
-      if self.idx == keepIdx and rnd() < 0.6 then self:reroll() end
-    end
-  end
-  function ApproachStyle:offset(t, progress)
-    local fade = 1 - smoothstep(0.55, 1.0, progress)
-    local lx = math.sin(t * self.latFreq * 2.4 + self.phaseX)
-    local ly = math.sin(t * self.vertFreq * 2.4 + self.phaseY)
-    lx = lx * 0.68 + math.sin(t * self.latFreq * 5.1 + self.phaseX * 1.7) * 0.32
-    ly = ly * 0.68 + math.sin(t * self.vertFreq * 4.3 + self.phaseY * 1.3) * 0.32
-    return lx * self.latAmp * self.latSign * fade, ly * self.vertAmp * self.vertSign * fade
-  end
-end
-
 local AxisAsym = {}
 do
   function AxisAsym.new() return setmetatable({}, {__index = AxisAsym}):reroll() end
   function AxisAsym:reroll()
-    self.xTauMul = rRange(0.78, 1.26)
-    self.yTauMul = rRange(0.82, 1.34)
-    self.xGain   = rRange(0.86, 1.18)
-    self.yGain   = rRange(0.80, 1.20)
-    self.xDelay  = rRange(0.0, 0.045)
-    self.yDelay  = rRange(0.0, 0.062)
+    self.xTauMul = rRange(0.84, 1.20)
+    self.yTauMul = rRange(0.86, 1.26)
+    self.xGain   = rRange(0.90, 1.14)
+    self.yGain   = rRange(0.86, 1.16)
+    self.xDelay  = rRange(0.0, 0.038)
+    self.yDelay  = rRange(0.0, 0.052)
     self.xBuf, self.yBuf, self.xBufT, self.yBufT = {}, {}, {}, {}
     self.now = 0
     self.refreshT = rRange(0.8, 1.9)
@@ -568,10 +430,10 @@ do
     self.refreshT = self.refreshT - dt
     if self.refreshT <= 0 then
       self.refreshT = rRange(0.8, 1.9)
-      self.xTauMul = clamp(self.xTauMul * rRange(0.90, 1.11), 0.70, 1.35)
-      self.yTauMul = clamp(self.yTauMul * rRange(0.90, 1.11), 0.72, 1.42)
-      self.xGain   = clamp(self.xGain * rRange(0.92, 1.09), 0.80, 1.25)
-      self.yGain   = clamp(self.yGain * rRange(0.92, 1.09), 0.74, 1.28)
+      self.xTauMul = clamp(self.xTauMul * rRange(0.93, 1.08), 0.78, 1.28)
+      self.yTauMul = clamp(self.yTauMul * rRange(0.93, 1.08), 0.80, 1.34)
+      self.xGain   = clamp(self.xGain * rRange(0.94, 1.07), 0.84, 1.20)
+      self.yGain   = clamp(self.yGain * rRange(0.94, 1.07), 0.80, 1.22)
     end
     for i = #self.xBufT, 1, -1 do
       if self.now - self.xBufT[i] > 0.25 then table.remove(self.xBufT, i); table.remove(self.xBuf, i) end
@@ -623,8 +485,8 @@ local C = {
   WB_SOFT = { Glass = true, ForceField = true },
   VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.12, VIS_HYST = 4,
   HIDE_GRACE = 0.15, HIDE_KEEP_TIME = 0.8, HIDE_STOP_TAU = 0.07,
-  LOST_TRAIL_TAU = 0.15, LOST_TRAIL_END = 0.5, LOST_MAX_TRAVEL = 30.0,
-  RELEASE_MAX_PIXELS = 20,
+  LOST_TRAIL_TAU = 0.13, LOST_TRAIL_END = 0.45, LOST_MAX_TRAVEL = 26.0,
+  RELEASE_MAX_PIXELS = 18,
 
   SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.01, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 2.0, KEEP_BONUS = 1.0, SCORE_DIST_W = 0.03,
@@ -635,10 +497,10 @@ local C = {
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
-  TRACK_TAU = 0.024, TRACK_K_MAX = 60.0,
-  VTAU_FAR = 0.018, VTAU_NEAR = 0.030,
-  TRACK_LAG_COMP = 0.5, TRACK_ACCEL = 95000.0, TRACK_VMAX = 24000.0,
-  ALPHA_MAX = 0.86, PRED_COMP = 0.9, OUT_TAU = 0.007,
+  TRACK_TAU = 0.026, TRACK_K_MAX = 56.0,
+  VTAU_FAR = 0.020, VTAU_NEAR = 0.032,
+  TRACK_LAG_COMP = 0.42, TRACK_ACCEL = 88000.0, TRACK_VMAX = 21000.0,
+  ALPHA_MAX = 0.80, PRED_COMP = 0.78, OUT_TAU = 0.008,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
   Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
@@ -649,14 +511,13 @@ local C = {
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
-  ZONE_IN = 0.7, ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 2.0, JUMP_MIN_PX = 24.0,
+  ZONE_IN = 0.7, ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 2.0, JUMP_MIN_PX = 26.0,
   TRACK_PULL_MIN = 0.55, TRACK_PULL_MOVING = 0.85, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.90,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.88,
   ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
-  REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.18, REST_ZONE = 0.85, REST_DELAY = 0.20,
+  REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.18, REST_ZONE = 0.85, REST_DELAY = 0.22,
 
-  -- REACCIÓN REALISTA
   RT_USE_HUMAN = true,
   RT_SLOW = 0.09, RT_FAST = 0.035,
   RT_V0 = 2.0, RT_V1 = 22.0,
@@ -667,51 +528,43 @@ local C = {
   FIRST_PULL = 0.40, FIRST_FF = 0.40, LOST_PULL = 0.30, LOST_FF = 0.30,
   RT2_MIN = 0.05, RT2_MAX = 0.13, MAX_RETRIES = 2,
 
-  JUMP_BASE = 0.11, JUMP_PER_PX = 0.0005, JUMP_MIN = 0.12, JUMP_MAX = 0.28,
-  JUMP_LAND = 0.95, JUMP_ARC = 0.14, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
-  JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
+  JUMP_BASE = 0.11, JUMP_PER_PX = 0.0005, JUMP_MIN = 0.12, JUMP_MAX = 0.26,
+  JUMP_LAND = 0.88, JUMP_ARC = 0.10, JUMP_LEAD = 0.24, JUMP_PULL = 0.25,
+  JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.20, WALL_BLOCK_T = 0.25,
 
-  PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.55, PULSE_MAX_ZONE = 1.05,
-  PULSE_GAIN = 0.5, PULSE_DUR = 0.12, PULSE_T_MIN = 0.35, PULSE_T_MAX = 0.9,
+  PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.60, PULSE_MAX_ZONE = 1.05,
+  PULSE_GAIN = 0.34, PULSE_DUR = 0.12, PULSE_T_MIN = 0.40, PULSE_T_MAX = 1.00,
 
-  BOOST_RATE = 2.5, BOOST_MAX = 1.8, BOOST_DECAY_TAU = 0.12,
-  ADAPT_K_AMT = 0.5, ADAPT_V1 = 700.0,
-  TREND_BOOST = 0.6, TREND_V0 = 30.0, TREND_V1 = 200.0,
-  CLOSE_BOOST_AMT = 1.5, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
+  BOOST_RATE = 2.2, BOOST_MAX = 1.5, BOOST_DECAY_TAU = 0.12,
+  ADAPT_K_AMT = 0.42, ADAPT_V1 = 700.0,
+  TREND_BOOST = 0.45, TREND_V0 = 40.0, TREND_V1 = 220.0,
+  CLOSE_BOOST_AMT = 1.2, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
 
   FOV_SETTLE_T = 0.5, FOV_RATE_THR = 6.0, FOV_X_SCALE = 0.75, FOV_Y_SCALE = 0.4,
 
-  NUDGE_ENABLE = true, NUDGE_DOT = 0.25, NUDGE_MIN_SPEED = 3.0,
-  NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
-  NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
+  NUDGE_ENABLE = true, NUDGE_DOT = 0.25, NUDGE_MIN_SPEED = 4.0,
+  NUDGE_DELAY_MIN = 0.08, NUDGE_DELAY_MAX = 0.18, NUDGE_T = 0.09,
+  NUDGE_MIN_PX = 3.0, NUDGE_MAX_PX = 18.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.45,
 
   ZONE_T_MIN = 0.0, ZONE_T_MAX = 0.85, ZONE_T_FIRST_MIN = 0.10, ZONE_NO_HEAD_T = 0.4,
   ZONE_FREQ = 0.50, ZONE_TAU = 0.18, AIM_LATERAL_VARY = 0.25, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
+  BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.06, LOOSE_FREQ = 0.22, MICRO_AMP = 0.06,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
 
-  -- ==========================================================
-  -- PREDICT MENOS EXAGERADO
-  -- ==========================================================
   PRED_V0 = 5.5, PRED_V1 = 11.0,
-  PRED_T_BASE = 0.085,
-  PRED_T_DIST = 0.00052,      -- antes 0.00085
-  PRED_T_MAX = 0.28,          -- antes 0.40
-  PRED_GAIN = 0.76,           -- antes 1.0
-  PRED_CURVE_GAIN = 0.62, PRED_CURVE_MAX_ANG = 0.32,
+  PRED_T_BASE = 0.085, PRED_T_DIST = 0.00052, PRED_T_MAX = 0.28,
+  PRED_GAIN = 0.76, PRED_CURVE_GAIN = 0.62, PRED_CURVE_MAX_ANG = 0.32,
   PRED_RADIAL_KEEP = 0.12, PRED_MAX = 11.0, LEAD_SMOOTH_TAU = 0.075,
   PRED_CLOSE_NEAR = 10.0, PRED_CLOSE_FAR = 75.0, PRED_CLOSE_MIN_SCALE = 0.55,
-  PRED_MID_START = 45.0, PRED_MID_END = 190.0,
-  PRED_MID_BOOST = 1.12,      -- antes 1.30
-  PRED_BODY_CAP = 3.8,        -- antes 5.5
-  PRED_BODY_CAP_FAR = 7.0,    -- antes 11.0
+  PRED_MID_START = 45.0, PRED_MID_END = 190.0, PRED_MID_BOOST = 1.12,
+  PRED_BODY_CAP = 3.8, PRED_BODY_CAP_FAR = 7.0,
   PRED_FAR_START = 90.0, PRED_FAR_END = 420.0,
   PRED_SCREEN_BODY = 1.35, PRED_SCREEN_BODY_MAX = 170.0, PRED_SCREEN_MIN = 30.0,
   PRED_RAMP_TAU = 0.26, PRED_CONSIST_GATE0 = 0.50, PRED_CONSIST_GATE1 = 0.74,
   PRED_INERTIA_TAU = 0.022, PRED_INERTIA_FAST_TAU = 0.015, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.08, FF_VEL_TAU_DOWN = 0.03,
-  FF_GAIN_SCALE = 0.72,       -- el feed-forward también menos agresivo
+  FF_GAIN_SCALE = 0.62,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 5.0, PRED_CONSISTENCY_MIN = 0.60,
   DIR_DOT = 0.55, DIR_PENALTY_T = 0.26, DIR_PENALTY = 0.42,
   PRED_LEARN_RATE = 0.03, PRED_LEARN_MIN = 0.6, PRED_LEARN_MAX = 1.45,
@@ -734,45 +587,43 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 2400.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+  SPEED_HARD_CAP = 2000.0,
+  ERRCAP = 0.80,              -- antes 1.8 (permitía 1.8x el error)
+  ERRCAP_MIN = 2.0,           -- antes 8.0
+  TAU_LOST = 0.35,
 
-  DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.65, DIST_SPEED_MULT_FAR = 1.0,
+  DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.50, DIST_SPEED_MULT_FAR = 1.0,
 
-  FLICK_ENABLE = true, FLICK_THRESHOLD = 15.0, FLICK_GAIN = 0.75, FLICK_TAU = 0.06,
-  FLICK_MAX_RATIO = 0.50, FLICK_DECAY = 0.65, FLICK_VARIATION = 0.20,
+  FLICK_ENABLE = true, FLICK_THRESHOLD = 18.0, FLICK_GAIN = 0.42, FLICK_TAU = 0.07,
+  FLICK_MAX_RATIO = 0.30, FLICK_DECAY = 0.68, FLICK_VARIATION = 0.16,
   FLICK_TYPE_SWITCH_T = 0.45,
   MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
-  MICRO_CORRECT_GAIN = 0.4, MICRO_CORRECT_TAU = 0.15,
+  MICRO_CORRECT_GAIN = 0.30, MICRO_CORRECT_TAU = 0.16,
 
   STATE_CHANGE_DELAY = 0.08, STATE_CHANGE_TAU = 0.20,
 
-  -- ==========================================================
-  -- CONTROL TOTAL DEL MOUSE (ambos ejes, no solo Y)
-  -- ==========================================================
-  USER_MOVE_THRESH      = 1.8,    -- cualquier eje
-  USER_HOLD_TIME        = 0.62,   -- cuánto se congela la zona tras mover
-  USER_FORCE_MULT       = 0.16,   -- fuerza del aim mientras movés (casi nada)
-  USER_HOLD_BOTH_AXES   = true,
-  USER_FREEZE_ZONE      = true,   -- congela la zona del cuerpo mientras movés
-  USER_CARRY_MULT       = 0.12,   -- el momentum del usuario casi no te arrastra
+  USER_MOVE_THRESH      = 1.8,
+  USER_HOLD_TIME        = 0.62,
+  USER_FORCE_MULT       = 0.16,
+  USER_FREEZE_ZONE      = true,
+  USER_CARRY_MULT       = 0.12,
 
-  -- RE-ENTRADA POR IMPULSOS
   REENTRY_ENABLE        = true,
-  REENTRY_ARM_SPEED     = 95.0,   -- velocidad de mouse que arma el re-entry
+  REENTRY_ARM_SPEED     = 95.0,
   REENTRY_MIN_ERR       = 3.0,
-  REENTRY_TRIGGER_SPEED = 42.0,   -- cuando bajás de esto, dispara
+  REENTRY_TRIGGER_SPEED = 42.0,
 
   ENEMY_SPEED_DETECT_TAU = 0.12,
   ENEMY_SPEED_MULT_MIN = 1.0,
-  ENEMY_SPEED_MULT_MAX = 2.0,
+  ENEMY_SPEED_MULT_MAX = 1.85,
   ENEMY_SPEED_THRESHOLD = 6.0,
 
   FRIEND_SPEED_MULT = 0.45,
 
   OVERSHOOT_ENABLE = true,
-  OVERSHOOT_DETECT_TAU = 0.05,
-  OVERSHOOT_BRAKE = 0.65,
-  OVERSHOOT_MIN_VEL = 80.0,
+  OVERSHOOT_DETECT_TAU = 0.06,
+  OVERSHOOT_BRAKE = 0.50,
+  OVERSHOOT_MIN_VEL = 70.0,
 
   HOLD_DELAY_MIN   = 0.11,
   HOLD_DELAY_MAX   = 0.22,
@@ -786,40 +637,60 @@ local C = {
   BLOCK_CALIB_ON_START = true,
 
   AIM_BIAS_ENABLE   = true,
-  AIM_BIAS_AMP      = 0.20,
-  AIM_BIAS_Y_AMP    = 0.08,
-  AIM_BIAS_TAU      = 0.34,
-  AIM_BIAS_MIN_T    = 0.40,
-  AIM_BIAS_MAX_T    = 0.95,
+  AIM_BIAS_AMP      = 0.18,
+  AIM_BIAS_Y_AMP    = 0.07,
+  AIM_BIAS_TAU      = 0.36,
+  AIM_BIAS_MIN_T    = 0.42,
+  AIM_BIAS_MAX_T    = 1.00,
   AIM_BIAS_NEAR_SCL = 0.55,
-  AIM_BIAS_FAR_SCL  = 1.30,
+  AIM_BIAS_FAR_SCL  = 1.25,
   AIM_BIAS_SCL_NEAR = 30.0,
   AIM_BIAS_SCL_FAR  = 200.0,
   AIM_BIAS_MOVE_REDUCE = 0.60,
 
-  HUMAN_ENABLE        = true,
-  HN_DIR_AMP          = 0.30,
-  HN_MAG_AMP          = 0.26,
-  TREMOR_AMP_PX       = 0.50,
-  TREMOR_NEAR_MULT    = 0.55,
-  TREMOR_FAR_MULT     = 1.40,
-  TREMOR_MOVE_REDUCE  = 0.45,
-  SACC_ENABLE         = true,
-  SACC_MIN_ERR        = 2.2,
-  SACC_STRENGTH_NEAR  = 0.62,
-  SACC_STRENGTH_FAR   = 0.95,
-  SACC_STARTUP_BOOST  = 1.55,
-  SACC_REST_REDUCE    = 0.35,
-  HESIT_ENABLE        = true,
-  HESIT_MIN_ERR       = 4.0,
-  HESIT_STARTUP_ONLY  = false,
-  STYLE_ENABLE        = true,
-  STYLE_OFFSET_PX     = 0.28,
-  STYLE_REROLL_ON_ACQUIRE = true,
-  ASYM_ENABLE         = true,
-  ASYM_APPLY_TAUS     = true,
-  ASYM_APPLY_DELAYS   = true,
-  LEGACY_ARC_MULT     = 0.26,
+  -- ==========================================================
+  -- [NUEVO] PRESUPUESTO DE MOVIMIENTO (anti-overshoot estructural)
+  -- El vector TOTAL del frame nunca puede exceder esto.
+  -- ==========================================================
+  BUDGET_ENABLE     = true,
+  BUDGET_FRAC       = 0.58,   -- máx 58% del error restante por frame
+  BUDGET_MIN_PX     = 0.7,    -- piso para errores chicos
+  BUDGET_NEAR_FRAC  = 0.46,   -- de cerca, más conservador
+  BUDGET_SETTLE_PX  = 7.0,    -- debajo de esto entra modo asentado
+  BUDGET_SETTLE_FRAC= 0.30,   -- ya encima: máximo 30% del error
+  BUDGET_FAR_FRAC   = 0.66,   -- de lejos puede ser un poco más agresivo
+  BUDGET_NEAR_DIST  = 25.0,
+  BUDGET_FAR_DIST   = 180.0,
+  BUDGET_HEADROOM   = 0.92,   -- margen extra de seguridad
+
+  -- [NUEVO] SHAPING: rotar en vez de sumar
+  SHAPE_ENABLE      = true,
+  SHAPE_ANGLE_AMP   = 0.26,   -- radianes máx de desvío (~15°)
+  SHAPE_MAG_AMP     = 0.20,   -- variación de magnitud (dentro del budget)
+  SHAPE_NEAR_AMP    = 0.55,   -- de cerca menos desvío
+  SHAPE_FAR_AMP     = 1.25,
+  SHAPE_SETTLE_AMP  = 0.35,   -- ya encima, casi sin desvío
+  SHAPE_MOVE_REDUCE = 0.60,   -- target rápido = menos desvío
+
+  -- tremor (bajado, ahora vive dentro del budget)
+  TREMOR_AMP_PX     = 0.34,
+  TREMOR_NEAR_MULT  = 0.50,
+  TREMOR_FAR_MULT   = 1.30,
+  TREMOR_MOVE_REDUCE= 0.45,
+
+  SACC_ENABLE       = true,
+  SACC_MIN_ERR      = 3.0,
+  SACC_BUDGET_SHARE = 0.42,   -- la saccade usa máx 42% del budget
+  SACC_REST_REDUCE  = 0.40,
+
+  HESIT_ENABLE      = true,
+  HESIT_MIN_ERR     = 4.0,
+
+  ASYM_ENABLE       = true,
+  ASYM_APPLY_TAUS   = true,
+  ASYM_APPLY_DELAYS = true,
+
+  LEGACY_ARC_MULT   = 0.0,    -- el arco perpendicular perfecto: eliminado
 }
 
 local st = {
@@ -870,10 +741,7 @@ local st = {
   targetWasMoving = false, targetIsMoving = false, stateChangeTimer = 0,
   lastTargetState = "unknown", stateChangeDelay = 0,
 
-  userYHold = 0,
-  userHold = 0,            -- [NUEVO] hold de ambos ejes
-  userMovingNow = false,   -- [NUEVO]
-  prevUserSpeed = 0,       -- [NUEVO]
+  userYHold = 0, userHold = 0, userMovingNow = false, prevUserSpeed = 0,
 
   outOfFovTimer = 0, targetOutOfFov = false,
   enemySpeedSmooth = 0,
@@ -883,21 +751,17 @@ local st = {
   holdDelay = 0, holdRamp = 1, holdRampTime = 0.7, startupMod = 1,
   aimBiasX = 0, aimBiasY = 0, aimBiasTX = 0, aimBiasTY = 0, aimBiasT = 0,
 
-  hnX = nil, hnY = nil, hnMag = nil,
-  tremorX = nil, tremorY = nil,
-  sacc = nil, hesit = nil, style = nil, asym = nil,
-  reentry = nil,           -- [NUEVO]
+  wander = nil, tremorX = nil, tremorY = nil,
+  sacc = nil, hesit = nil, asym = nil, reentry = nil,
   humanT2 = 0, approachProgress = 0,
+  lastBudget = 0,
 }
 
-st.hnX     = HumanNoise.new(101)
-st.hnY     = HumanNoise.new(202)
-st.hnMag   = HumanNoise.new(303)
+st.wander  = Wander.new()
 st.tremorX = Tremor.new()
 st.tremorY = Tremor.new()
 st.sacc    = Saccade.new()
 st.hesit   = Hesitation.new()
-st.style   = ApproachStyle.new()
 st.asym    = AxisAsym.new()
 st.reentry = ReEntry.new()
 
@@ -1034,7 +898,6 @@ local function updateSrc(dt)
   end
   st.mouseSpeedSmooth = expDecay(st.mouseSpeedSmooth, math.min(mag / dtSafe, C.MOUSE_SPEED_CAP), C.MOUSE_SMOOTH_TAU, dt)
 
-  -- [NUEVO] hold de AMBOS ejes
   local userMag = vlen(ux, uy)
   st.userMovingNow = userMag > C.USER_MOVE_THRESH
   if st.userMovingNow then
@@ -1045,19 +908,15 @@ local function updateSrc(dt)
     if st.userYHold > 0 then st.userYHold = st.userYHold - dt end
   end
 
-  -- [NUEVO] armar / disparar re-entrada
   if C.REENTRY_ENABLE then
     local spd = st.mouseSpeedSmooth or 0
     if spd > C.REENTRY_ARM_SPEED then
       st.reentry:arm()
-      st.reentry:cancel()   -- mientras movés, no hay impulsos
+      st.reentry:cancel()
     elseif st.reentry.armed and spd < C.REENTRY_TRIGGER_SPEED then
       local em = vlen(st.lastErrX, st.lastErrY)
-      if em > C.REENTRY_MIN_ERR then
-        st.reentry:trigger(em)
-      else
-        st.reentry.armed = false
-      end
+      if em > C.REENTRY_MIN_ERR then st.reentry:trigger(em)
+      else st.reentry.armed = false end
     end
     st.prevUserSpeed = spd
   end
@@ -1424,7 +1283,6 @@ local function computeAimWorld(char, dt)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
 
-  -- [CAMBIO] si el usuario mueve CUALQUIER eje, la zona se congela
   local freeze = C.USER_FREEZE_ZONE and (st.userHold > 0 or st.userYHold > 0)
   if not freeze then
     s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
@@ -1433,7 +1291,6 @@ local function computeAimWorld(char, dt)
   local t = clamp(s.zoneT + st.airTShift, 0.0, 0.90)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
-  -- mientras el usuario mueve, tampoco se mueve el lateral del aim point
   if freeze then lat = 0 end
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
   return clampToBody(char, Vector3.new(p.X, y, p.Z))
@@ -1447,23 +1304,19 @@ local function targetAlive(char)
   return char:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
--- REACCIÓN REALISTA
 local function reactDelay(first)
   local d = st.targetWorldD or 0
   local distMul = lerp(1.0, C.RT_DIST_MULT, smoothstep(C.RT_DIST_NEAR, C.RT_DIST_FAR, d))
-
   local rt
   if C.RT_USE_HUMAN then
     rt = humanRT(distMul)
-    -- el target rápido acelera un poco la reacción (alerta), no mucho
     local tv = st.lastTargetVel
     local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
     if trp then
       local av = trp.AssemblyLinearVelocity
       tv = math.max(tv, math.sqrt(av.X * av.X + av.Z * av.Z))
     end
-    local alert = lerp(1.0, 0.82, smoothstep(C.RT_V0, C.RT_V1, tv))
-    rt = rt * alert
+    rt = rt * lerp(1.0, 0.82, smoothstep(C.RT_V0, C.RT_V1, tv))
   else
     local tv = st.lastTargetVel
     local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
@@ -1474,7 +1327,6 @@ local function reactDelay(first)
     rt = lerp(C.RT_SLOW, C.RT_FAST, smoothstep(C.RT_V0, C.RT_V1, tv)) * distMul
     rt = rt * rRange(1 - C.RT_JITTER, 1 + C.RT_JITTER)
   end
-
   if st.targetAirborne or math.abs(st.predVy) > C.JUMP_VY then rt = rt * C.JUMP_RT_MULT end
   if first then rt = rt * C.RT_FIRST end
   return rt
@@ -1494,7 +1346,7 @@ local function resetPrediction()
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
   st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
-  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
+  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.wander:reset()
   st.approachProgress = 0
 end
 
@@ -1515,7 +1367,7 @@ local function dropTarget()
   st.enemySpeedSmooth = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
   st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
-  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
+  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.wander:reset()
   st.approachProgress = 0
 end
 
@@ -1536,13 +1388,9 @@ local function acquireTarget(chosen, wasExisting)
   st.flickType = RNG:NextInteger(1, 3)
   st.flickTypeT = C.FLICK_TYPE_SWITCH_T
 
-  if C.STYLE_REROLL_ON_ACQUIRE then
-    st.style:reroll(); st.asym:reroll()
-    st.hnX = HumanNoise.new(RNG:NextInteger(1, 9999))
-    st.hnY = HumanNoise.new(RNG:NextInteger(1, 9999))
-    st.hnMag = HumanNoise.new(RNG:NextInteger(1, 9999))
-    st.tremorX = Tremor.new(); st.tremorY = Tremor.new()
-  end
+  st.asym:reroll()
+  st.tremorX = Tremor.new(); st.tremorY = Tremor.new()
+  st.wander:reset()
 
   if wasExisting then
     st.evTimer = C.SWITCH_RT; st.waitPull = C.SWITCH_PULL; st.waitFF = 0.8; st.switchRamp = 0
@@ -2131,7 +1979,7 @@ local function updateOvershootDetection(errX, errY, dt)
     dotProduct = (errX * st.prevErrX + errY * st.prevErrY) / (eMag * prevMag)
   end
   local trackVel = vlen(st.vx, st.vy)
-  if dotProduct < -0.3 and trackVel > C.OVERSHOOT_MIN_VEL and prevMag > 5 then
+  if dotProduct < -0.3 and trackVel > C.OVERSHOOT_MIN_VEL and prevMag > 4 then
     st.overshootDetected = true
     st.overshootTimer = C.OVERSHOOT_DETECT_TAU
   end
@@ -2361,39 +2209,108 @@ local function enemySpeedMult()
   return lerp(C.ENEMY_SPEED_MULT_MIN, C.ENEMY_SPEED_MULT_MAX, t)
 end
 
-local function updateFlickAndMicro(errX, errY, dt, startupMod)
+-- ============================================================
+-- [NUEVO] PRESUPUESTO: cuánto puede moverse este frame como MÁXIMO
+-- ============================================================
+local function computeBudget(eMag, startupMod)
+  if not C.BUDGET_ENABLE then return math.huge end
+  local d = st.targetWorldD or 60
+  -- lejos un poco más agresivo, de cerca más conservador
+  local distT = smoothstep(C.BUDGET_NEAR_DIST, C.BUDGET_FAR_DIST, d)
+  local frac = lerp(C.BUDGET_NEAR_FRAC, C.BUDGET_FAR_FRAC, distT)
+  frac = lerp(frac, C.BUDGET_FRAC, 0.5)
+  -- ya encima del target: modo asentado, mucho más corto
+  if eMag < C.BUDGET_SETTLE_PX then
+    local settleT = 1 - clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1)
+    frac = lerp(frac, C.BUDGET_SETTLE_FRAC, settleT)
+  end
+  local budget = eMag * frac * C.BUDGET_HEADROOM + C.BUDGET_MIN_PX
+  -- durante el arranque el techo también baja
+  budget = budget * lerp(0.35, 1.0, startupMod)
+  st.lastBudget = budget
+  return budget
+end
+
+-- ============================================================
+-- [NUEVO] SHAPING: rota la dirección y ajusta magnitud DENTRO del techo
+-- Ya no se suma ruido al vector (eso era lo que causaba el overshoot)
+-- ============================================================
+local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
+  local m = vlen(fx, fy)
+  if m < 0.0005 then return 0, 0 end
+
+  if C.SHAPE_ENABLE then
+    local d = st.targetWorldD or 60
+    local distT = smoothstep(20, 170, d)
+    local amp = lerp(C.SHAPE_NEAR_AMP, C.SHAPE_FAR_AMP, distT)
+    -- ya encima: menos desvío
+    if eMag < C.BUDGET_SETTLE_PX then
+      amp = amp * lerp(C.SHAPE_SETTLE_AMP, 1.0, clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1))
+    end
+    -- target rápido: menos desvío para no fallar
+    local sp = st.enemySpeedSmooth or 0
+    amp = amp * lerp(1.0, C.SHAPE_MOVE_REDUCE, smoothstep(10, 28, sp))
+    amp = amp * startupMod
+
+    local ang, magMul = st.wander:step(dt, amp, C.SHAPE_ANGLE_AMP, C.SHAPE_MAG_AMP)
+    -- rotar (cambia el rumbo, NO el largo)
+    local ca, sa = math.cos(ang), math.sin(ang)
+    local rx = fx * ca - fy * sa
+    local ry = fx * sa + fy * ca
+    -- variación de magnitud, pero siempre capeada
+    local newMag = math.min(m * magMul, budget)
+    fx, fy = rx / m * newMag, ry / m * newMag
+    m = newMag
+  end
+
+  -- tremor: se suma pero después se recorta al techo
+  local d2 = st.targetWorldD or 60
+  local nearT = 1 - smoothstep(20, 160, d2)
+  local sp2 = st.enemySpeedSmooth or 0
+  local trAmp = C.TREMOR_AMP_PX * lerp(C.TREMOR_FAR_MULT, C.TREMOR_NEAR_MULT, nearT)
+                * lerp(1.0, C.TREMOR_MOVE_REDUCE, smoothstep(10, 28, sp2))
+                * startupMod * friendMod
+  fx = fx + st.tremorX:step(0) * trAmp
+  fy = fy + st.tremorY:step(0) * trAmp * 0.85
+
+  -- recorte duro al presupuesto
+  local fm = vlen(fx, fy)
+  if fm > budget and fm > 0.0005 then
+    local s = budget / fm
+    fx, fy = fx * s, fy * s
+  end
+  return fx, fy
+end
+
+local function updateFlickAndMicro(errX, errY, dt, startupMod, budgetLeft)
   local eMag = vlen(errX, errY)
   local sm = startupMod or 1
+  local room = budgetLeft or math.huge
   st.flickTypeT = st.flickTypeT - dt
   if st.flickTypeT <= 0 then
     st.flickType = RNG:NextInteger(1, 3)
     st.flickTypeT = C.FLICK_TYPE_SWITCH_T * rRange(0.7, 1.4)
   end
-  local gainMul, decayMul, arcMul
-  if st.flickType == 1 then gainMul = 1.15; decayMul = 0.90; arcMul = 0.05
-  elseif st.flickType == 2 then gainMul = 0.90; decayMul = 1.05; arcMul = 0.16
-  else gainMul = 1.00; decayMul = 0.97; arcMul = 0.10 end
+  local gainMul, decayMul
+  if st.flickType == 1 then gainMul = 1.12; decayMul = 0.92
+  elseif st.flickType == 2 then gainMul = 0.90; decayMul = 1.04
+  else gainMul = 1.00; decayMul = 0.98 end
 
-  if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD then
+  if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD and room > 0.1 then
     local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 2.5, eMag)
-    local maxFlick = eMag * C.FLICK_MAX_RATIO * sm
+    local maxFlick = math.min(eMag * C.FLICK_MAX_RATIO * sm, room * 0.65)
     local variationX = (rnd() - 0.5) * C.FLICK_VARIATION
     local variationY = (rnd() - 0.5) * C.FLICK_VARIATION
-    local sideBias = (rnd() - 0.5) * arcMul
-    local nx, ny = 0, 0
-    if eMag > 0.5 then nx, ny = errX / eMag, errY / eMag end
     local baseX = errX * C.FLICK_GAIN * gainMul * flickStrength * (1 + variationX) * sm
     local baseY = errY * C.FLICK_GAIN * gainMul * flickStrength * (1 + variationY) * sm
-    baseX = baseX + (-ny) * sideBias * eMag * 0.12 * sm
-    baseY = baseY + nx * sideBias * eMag * 0.12 * sm
     local tX = clamp(baseX, -maxFlick, maxFlick)
     local tY = clamp(baseY, -maxFlick, maxFlick)
-    local decay = clamp(C.FLICK_DECAY * decayMul, 0.45, 0.85)
+    local decay = clamp(C.FLICK_DECAY * decayMul, 0.48, 0.86)
     st.flickVX = st.flickVX * decay + tX * (1 - decay)
     st.flickVY = st.flickVY * decay + tY * (1 - decay)
   else
-    st.flickVX = st.flickVX * 0.78
-    st.flickVY = st.flickVY * 0.78
+    st.flickVX = st.flickVX * 0.76
+    st.flickVY = st.flickVY * 0.76
   end
 
   if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
@@ -2409,60 +2326,10 @@ end
 
 local function stepHumanModules(dt, eMag, startupMod)
   st.humanT2 = st.humanT2 + dt
-  st.hnX:step(dt); st.hnY:step(dt); st.hnMag:step(dt)
   st.tremorX:step(dt); st.tremorY:step(dt)
-  st.style:step(dt); st.asym:step(dt)
+  st.asym:step(dt)
   local targetProg = 1 - clamp(eMag / 55, 0, 1)
   st.approachProgress = expDecay(st.approachProgress, targetProg, 0.10, dt)
-end
-
-local function applyHumanization(fx, fy, errX, errY, eMag, dt, startupMod, friendMod)
-  if not C.HUMAN_ENABLE then return fx, fy end
-  local dist = st.targetWorldD or 60
-  local nearT = 1 - smoothstep(20, 160, dist)
-  local sp = st.enemySpeedSmooth or 0
-  local moveReduce = lerp(1.0, C.TREMOR_MOVE_REDUCE, smoothstep(10, 28, sp))
-  local startupBoost = lerp(C.SACC_STARTUP_BOOST, 1.0, startupMod)
-
-  local nx, ny = 0, 0
-  if eMag > 0.5 then nx, ny = errX / eMag, errY / eMag end
-  local hnXv, hnYv, hnMv = st.hnX:value(), st.hnY:value(), st.hnMag:value()
-
-  local dirAmp = C.HN_DIR_AMP * eMag * 0.22
-  local devX = hnXv * dirAmp
-  local devY = hnYv * dirAmp * 0.88
-  devX = devX + nx * hnYv * dirAmp * 0.30
-  devY = devY + ny * hnXv * dirAmp * 0.24
-  fx = fx + devX * startupMod * friendMod
-  fy = fy + devY * startupMod * friendMod
-
-  local magVar = clamp(1 + hnMv * C.HN_MAG_AMP, 0.55, 1.55)
-  fx = fx * magVar
-  fy = fy * (1 + hnMv * C.HN_MAG_AMP * 0.82)
-
-  if C.STYLE_ENABLE then
-    local offX, offY = st.style:offset(st.humanT2, st.approachProgress)
-    local scale = C.STYLE_OFFSET_PX * eMag * 0.20 * startupMod * friendMod
-    fx = fx + offX * scale * st.style.segGainX * st.style.xLead
-    fy = fy + offY * scale * st.style.segGainY
-  end
-
-  local trAmp = C.TREMOR_AMP_PX * lerp(C.TREMOR_FAR_MULT, C.TREMOR_NEAR_MULT, nearT) * moveReduce
-  fx = fx + st.tremorX:step(0) * trAmp * startupMod * friendMod
-  fy = fy + st.tremorY:step(0) * trAmp * 0.86 * startupMod * friendMod
-
-  if C.SACC_ENABLE then
-    local six, siy = st.sacc:step(dt)
-    local saccScale = lerp(C.SACC_STRENGTH_FAR, C.SACC_STRENGTH_NEAR, nearT) * startupBoost
-    if st.rest > 0.5 then saccScale = saccScale * C.SACC_REST_REDUCE end
-    fx = fx + six * saccScale * startupMod * friendMod
-    fy = fy + siy * saccScale * startupMod * friendMod
-    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.05 then
-      local chance = clamp(eMag / 30, 0.15, 1.0) * (st.style.p.saccadeMul or 1)
-      if rnd() < chance then st.sacc:fire(errX, errY, eMag, 1.0) end
-    end
-  end
-  return fx, fy
 end
 
 local function solve(cursor, aimX, aimY, dt)
@@ -2481,12 +2348,12 @@ local function solve(cursor, aimX, aimY, dt)
 
   local startupMod = st.startupMod
 
-  -- ==========================================================
-  -- RE-ENTRADA: si el usuario movió y paró, volver con IMPULSOS
-  -- ==========================================================
+  -- presupuesto del frame
+  local budget = computeBudget(eMag, startupMod)
+
   local reEngageMul, reIX, reIY = 1, 0, 0
   if C.REENTRY_ENABLE then
-    reEngageMul, reIX, reIY = st.reentry:step(dt, errX, errY, eMag)
+    reEngageMul, reIX, reIY = st.reentry:step(dt, errX, errY, eMag, budget)
   end
   local reBusy = C.REENTRY_ENABLE and st.reentry:busy()
 
@@ -2510,9 +2377,7 @@ local function solve(cursor, aimX, aimY, dt)
 
   local hesitScale = 1
   if C.HESIT_ENABLE and not reBusy then
-    local allow = eMag > C.HESIT_MIN_ERR
-    if C.HESIT_STARTUP_ONLY then allow = allow and startupMod < 0.9 end
-    hesitScale = st.hesit:step(dt, allow)
+    hesitScale = st.hesit:step(dt, eMag > C.HESIT_MIN_ERR)
   end
 
   local restWant = (not busy) and tv < C.REST_VEL and zoneN < C.REST_ZONE and st.evState == "in" and st.ambW < 0.05
@@ -2521,8 +2386,8 @@ local function solve(cursor, aimX, aimY, dt)
   st.rest = expDecay(st.rest, restTarget, restTarget > st.rest and C.REST_IN_TAU or C.REST_OUT_TAU, dt)
   local restK = 1 - st.rest
 
-  local axisMulX = 1 + fbm1(st.humanT * 0.35, 700, 2) * 0.22
-  local axisMulY = 1 + fbm1(st.humanT * 0.41, 701, 2) * 0.22
+  local axisMulX = 1 + fbm1(st.humanT * 0.35, 700, 2) * 0.20
+  local axisMulY = 1 + fbm1(st.humanT * 0.41, 701, 2) * 0.20
   if C.ASYM_ENABLE and C.ASYM_APPLY_TAUS then
     axisMulX = axisMulX * st.asym.xGain
     axisMulY = axisMulY * st.asym.yGain
@@ -2573,7 +2438,7 @@ local function solve(cursor, aimX, aimY, dt)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
 
-  local canJump = startupMod > 0.75 and not reBusy
+  local canJump = startupMod > 0.80 and not reBusy
 
   if st.evState == "jump" and st.jump then
     if st.userMoveInf > 0.5 or not canJump then
@@ -2588,7 +2453,7 @@ local function solve(cursor, aimX, aimY, dt)
         else
           st.evRetries = st.evRetries + 1
           if st.evRetries > C.MAX_RETRIES then
-            st.evState = "in"; st.jumpBlockT = 0.12
+            st.evState = "in"; st.jumpBlockT = 0.14
           else
             st.evState = "wait"; st.evTimer = rRange(C.RT2_MIN, C.RT2_MAX)
             st.waitPull = C.LOST_PULL; st.waitFF = 0.6
@@ -2632,7 +2497,7 @@ local function solve(cursor, aimX, aimY, dt)
   st.prevRawE = rawE
 
   local pulseX, pulseY = 0, 0
-  if C.PULSE_ENABLE and startupMod > 0.8 and not reBusy then
+  if C.PULSE_ENABLE and startupMod > 0.85 and not reBusy then
     if st.pulse then
       pulseX, pulseY = stepImpulse(st.pulse, dt)
       if st.pulse.done then st.pulse = nil end
@@ -2641,7 +2506,7 @@ local function solve(cursor, aimX, aimY, dt)
       if st.pulseTimer <= 0 then
         st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX)
         if st.evState == "in" and st.rest < 0.3 and engage > 0.4 and st.userMoveInf < 0.05 and st.fovG < 0.25
-           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 4 then
+           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 5 then
           local pmx, pmy = pendingMouse()
           local lx, ly = errX - pmx * st.sensX, errY - pmy * st.sensY
           local m = C.PULSE_GAIN * rRange(0.7, 1.3)
@@ -2658,11 +2523,15 @@ local function solve(cursor, aimX, aimY, dt)
     nvx, nvy = updateNudge(dt, ffLatX, ffLatZ, vffx, vffy, busy)
   end
 
-  local nx, ny = 0, 0
-  if eMag > 0.5 then nx, ny = errX / eMag, errY / eMag end
-  local arcN = fbm1(st.humanT * C.ARC_FREQ, 210, 2) * (1 - C.ARC_BIAS_W) + st.arcBias * C.ARC_BIAS_W
-  local arc = arcN * C.ARC_AMP * eMag * smoothstep(C.ARC_NEAR, C.ARC_FAR, eMag) * restK * C.LEGACY_ARC_MULT
-  local sErrX, sErrY = errX - ny * arc, errY + nx * arc
+  -- arco perpendicular perfecto: eliminado (LEGACY_ARC_MULT = 0)
+  local sErrX, sErrY = errX, errY
+  if C.LEGACY_ARC_MULT > 0 then
+    local nx, ny = 0, 0
+    if eMag > 0.5 then nx, ny = errX / eMag, errY / eMag end
+    local arcN = fbm1(st.humanT * C.ARC_FREQ, 210, 2) * (1 - C.ARC_BIAS_W) + st.arcBias * C.ARC_BIAS_W
+    local arc = arcN * C.ARC_AMP * eMag * smoothstep(C.ARC_NEAR, C.ARC_FAR, eMag) * restK * C.LEGACY_ARC_MULT
+    sErrX, sErrY = errX - ny * arc, errY + nx * arc
+  end
 
   st.switchRamp = math.min(1, st.switchRamp + dt / C.SWITCH_RAMP_T)
   local switchK = lerp(C.SWITCH_K0, 1, smoothstep(0, 1, st.switchRamp))
@@ -2693,7 +2562,6 @@ local function solve(cursor, aimX, aimY, dt)
   local yAsync = lerp(C.Y_ASYNC_MIN, 1, 1 - smoothstep(0.3, 1.2, math.abs(errX) / halfW))
   local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync
 
-  -- [CAMBIO] libertad total mientras el usuario mueve (ambos ejes)
   if st.userHold > 0 then
     local relief = lerp(C.USER_FORCE_MULT, 1.0, 1 - clamp(st.userHold / C.USER_HOLD_TIME, 0, 1))
     yMul = yMul * relief
@@ -2727,14 +2595,12 @@ local function solve(cursor, aimX, aimY, dt)
   st.vx = st.vx + clamp((vdx - st.vx) * vAx, -mdv, mdv)
   st.vy = st.vy + clamp((vdy - st.vy) * vAy, -mdv, mdv)
 
-  -- [CAMBIO] el carry del usuario ya NO te arrastra de vuelta
   if st.userMoveInf > 0.02 and not reBusy then
     local mxs, mys = st.userMomX * st.sensX, st.userMomY * st.sensY
     local momM = vlen(mxs, mys)
     local hx, hy = 0, 0
     if momM > 20 and eMag > 0.5 then
       local al2 = (mxs * errX + mys * errY) / (momM * eMag)
-      -- solo si el usuario va HACIA el target, y muy poco
       if al2 > 0.35 then
         local rel2 = smoothstep(0.35, 0.85, al2)
         local carry = momM * C.USER_CARRY_MULT * rel2
@@ -2746,34 +2612,68 @@ local function solve(cursor, aimX, aimY, dt)
     st.vy = st.vy + (hy - st.vy) * ha
   end
 
-  -- durante re-entrada el tracking continuo se apaga y se frenan los residuos
   if reBusy then
     st.vx = st.vx * math.exp(-dt / 0.045)
     st.vy = st.vy * math.exp(-dt / 0.045)
   end
 
+  -- ==========================================================
+  -- COMPOSICIÓN CON PRESUPUESTO
+  -- ==========================================================
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * engage
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
+  -- tracking primero: capeado a una porción del budget
+  local trackShare = reBusy and 0.25 or 0.78
+  local tm = vlen(fx, fy)
+  local trackCap = budget * trackShare
+  if tm > trackCap and tm > 0.0005 then
+    local s = trackCap / tm
+    fx, fy = fx * s, fy * s
+  end
+
+  -- flick ocupa el resto
+  local usedMag = vlen(fx, fy)
+  local room = math.max(budget - usedMag, 0)
   local flickX, flickY = 0, 0
   if not reBusy then
-    flickX, flickY = updateFlickAndMicro(errX, errY, dt, startupMod)
+    flickX, flickY = updateFlickAndMicro(errX, errY, dt, startupMod, room)
   else
-    st.flickVX = st.flickVX * 0.6
-    st.flickVY = st.flickVY * 0.6
-    st.microVX = st.microVX * 0.6
-    st.microVY = st.microVY * 0.6
+    st.flickVX = st.flickVX * 0.6; st.flickVY = st.flickVY * 0.6
+    st.microVX = st.microVX * 0.6; st.microVY = st.microVY * 0.6
   end
   fx = fx + flickX * engage * friendMod
   fy = fy + flickY * engage * friendMod
 
+  -- saccade: SOLO si queda presupuesto
+  if C.SACC_ENABLE and not reBusy then
+    usedMag = vlen(fx, fy)
+    local saccRoom = math.max(budget - usedMag, 0) * C.SACC_BUDGET_SHARE
+    local six, siy = st.sacc:step(dt)
+    local sm2 = vlen(six, siy)
+    if sm2 > saccRoom and sm2 > 0.0005 then
+      local s = saccRoom / sm2
+      six, siy = six * s, siy * s
+    end
+    local restMul = (st.rest > 0.5) and C.SACC_REST_REDUCE or 1
+    fx = fx + six * restMul * startupMod * friendMod
+    fy = fy + siy * restMul * startupMod * friendMod
+    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.15 then
+      local chance = clamp(eMag / 34, 0.12, 0.85)
+      if rnd() < chance then
+        st.sacc:fire(errX, errY, eMag, math.max(budget - vlen(fx, fy), 0))
+      end
+    end
+  end
+
+  -- SHAPING: rotación + variación de magnitud, todo dentro del techo
   if not reBusy then
-    fx, fy = applyHumanization(fx, fy, errX, errY, eMag, dt, startupMod, friendMod)
+    fx, fy = shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
     fx = fx * hesitScale
     fy = fy * hesitScale
   end
 
-  -- [NUEVO] los impulsos de re-entrada van DIRECTOS, sin suavizar
+  -- impulsos de re-entrada (ya vienen capeados)
   fx = fx + reIX * startupMod * friendMod
   fy = fy + reIY * startupMod * friendMod
 
@@ -2788,15 +2688,19 @@ local function solve(cursor, aimX, aimY, dt)
     fx, fy = fx * s, fy * s
   end
 
-  local cap = eMag * C.ERRCAP + C.ERRCAP_MIN + vlen(vffx, vffy) * dtc * 1.5
+  -- cap legacy (ahora mucho más bajo)
+  local cap = eMag * C.ERRCAP + C.ERRCAP_MIN
   fx = clamp(fx, -cap, cap)
-  fy = clamp(fy, -cap * 0.9 - 0.3, cap * 0.9 + 0.3)
+  fy = clamp(fy, -cap, cap)
 
-  local rampCap = C.SPEED_HARD_CAP * friendMod * lerp(C.HOLD_VEL_CAP_MIN, 1.0, startupMod)
+  -- TECHO DURO FINAL: nunca más que el presupuesto
+  local hardCap = math.min(budget, C.SPEED_HARD_CAP * friendMod * lerp(C.HOLD_VEL_CAP_MIN, 1.0, startupMod))
   local fm = vlen(fx, fy)
-  if fm > rampCap then local s = rampCap / fm; fx, fy = fx * s, fy * s end
+  if fm > hardCap and fm > 0.0005 then
+    local s = hardCap / fm
+    fx, fy = fx * s, fy * s
+  end
 
-  -- [CAMBIO] durante re-entrada NO se suaviza la salida (impulsos crudos)
   if reBusy then
     st.outX, st.outY = fx, fy
   else
@@ -2804,6 +2708,13 @@ local function solve(cursor, aimX, aimY, dt)
     st.outX = st.outX + (fx - st.outX) * oa
     st.outY = st.outY + (fy - st.outY) * oa
     fx, fy = st.outX, st.outY
+    -- el suavizado también puede inflar: re-capear
+    local om = vlen(fx, fy)
+    if om > hardCap and om > 0.0005 then
+      local s = hardCap / om
+      fx, fy = fx * s, fy * s
+      st.outX, st.outY = fx, fy
+    end
   end
 
   if C.ASYM_ENABLE and C.ASYM_APPLY_DELAYS and not reBusy then
@@ -2870,8 +2781,7 @@ local function releaseAll()
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
-  st.sacc:reset()
-  st.reentry:reset()
+  st.sacc:reset(); st.reentry:reset(); st.wander:reset()
 end
 
 local function beginHold()
@@ -2894,8 +2804,7 @@ local function beginHold()
   st.jump = nil; st.pulse = nil; st.nudge = nil
   st.boost = 0
   st.approachProgress = 0
-  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
-  st.style:reroll()
+  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.wander:reset()
 end
 
 local function endHold()
