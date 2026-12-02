@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "7.7.0" }
+local MY = { dead = false, conns = {}, version = "7.8.0" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -114,16 +114,16 @@ local C = {
   LOST_TRAIL_TAU = 0.15, LOST_TRAIL_END = 0.5, LOST_MAX_TRAVEL = 30.0,
   RELEASE_MAX_PIXELS = 20,
 
-  SWITCH_MIN_INTERVAL = 0.08, SWITCH_DWELL = 0.02, SWITCH_STEER_SPEED = 180.0,
-  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 3.0, KEEP_BONUS = 2.0, SCORE_DIST_W = 0.03,
-  SWITCH_INTENT_BONUS = 150.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
+  -- CAMBIO DE TARGET INSTANTÁNEO
+  SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.01, SWITCH_STEER_SPEED = 180.0,
+  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 2.0, KEEP_BONUS = 1.0, SCORE_DIST_W = 0.03,
+  SWITCH_INTENT_BONUS = 250.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.03, SWITCH_PULL = 0.6,
-  STICKY_GRACE = 1.5, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
+  STICKY_GRACE = 0.8, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
-  -- CAMBIOS: tracking más suave, menos brusco
   TRACK_TAU = 0.028, TRACK_K_MAX = 55.0,
   VTAU_FAR = 0.020, VTAU_NEAR = 0.032,
   TRACK_LAG_COMP = 0.5, TRACK_ACCEL = 85000.0, TRACK_VMAX = 22000.0,
@@ -168,19 +168,21 @@ local C = {
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
 
-  ZONE_T_MIN = 0.03, ZONE_T_MAX = 0.45, ZONE_T_FIRST_MIN = 0.15, ZONE_NO_HEAD_T = 0.6,
-  ZONE_FREQ = 0.35, ZONE_TAU = 0.25, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
+  -- ZONAS MÁS AMPLIAS: de cabeza a pies, fluido
+  ZONE_T_MIN = 0.0, ZONE_T_MAX = 0.85, ZONE_T_FIRST_MIN = 0.10, ZONE_NO_HEAD_T = 0.4,
+  ZONE_FREQ = 0.50, ZONE_TAU = 0.18, AIM_LATERAL_VARY = 0.25, AIR_AIM_T_SHIFT = 0.12,
+  BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
-  PRED_V0 = 5.0, PRED_V1 = 10.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
+  -- PRED MÁS RÁPIDO: reacciona antes al movimiento
+  PRED_V0 = 4.0, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
   PRED_GAIN = 1.0, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
   PRED_RADIAL_KEEP = 0.12, PRED_MAX = 14.0, LEAD_SMOOTH_TAU = 0.07,
   PRED_CLOSE_NEAR = 8.0, PRED_CLOSE_FAR = 100.0, PRED_CLOSE_MIN_SCALE = 0.7,
   PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
-  PRED_INERTIA_TAU = 0.025, PRED_INERTIA_FAST_TAU = 0.018, PRED_INERTIA_FAST_VEL = 30.0,
+  PRED_INERTIA_TAU = 0.018, PRED_INERTIA_FAST_TAU = 0.012, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.07, FF_VEL_TAU_DOWN = 0.025,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 6.0, PRED_CONSISTENCY_MIN = 0.55,
   DIR_DOT = 0.55, DIR_PENALTY_T = 0.22, DIR_PENALTY = 0.45,
@@ -208,14 +210,14 @@ local C = {
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.65, DIST_SPEED_MULT_FAR = 1.0,
 
-  FLICK_ENABLE = true, FLICK_THRESHOLD = 18.0, FLICK_GAIN = 0.65, FLICK_TAU = 0.06,
-  FLICK_MAX_RATIO = 0.45, FLICK_DECAY = 0.70, FLICK_VARIATION = 0.12,
+  -- FLICKS MÁS VARIADOS Y NATURALES
+  FLICK_ENABLE = true, FLICK_THRESHOLD = 15.0, FLICK_GAIN = 0.75, FLICK_TAU = 0.06,
+  FLICK_MAX_RATIO = 0.50, FLICK_DECAY = 0.65, FLICK_VARIATION = 0.20,
   MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
   MICRO_CORRECT_GAIN = 0.4, MICRO_CORRECT_TAU = 0.15,
 
   STATE_CHANGE_DELAY = 0.08, STATE_CHANGE_TAU = 0.20,
   
-  -- CAMBIO CLAVE: inicio más gradual
   INITIAL_SLOWDOWN_DURATION = 0.50,
   INITIAL_SLOWDOWN_MIN = 0.20,
   
@@ -226,7 +228,6 @@ local C = {
   
   FRIEND_SPEED_MULT = 0.50,
   
-  -- NUEVO: overshoot limiter
   OVERSHOOT_ENABLE = true,
   OVERSHOOT_DETECT_TAU = 0.08,
   OVERSHOOT_BRAKE = 0.55,
@@ -288,7 +289,6 @@ local st = {
   
   currentTargetIsFriend = false,
   
-  -- NUEVO: overshoot detection
   prevErrX = 0, prevErrY = 0, overshootDetected = false, overshootTimer = 0,
 }
 
@@ -752,7 +752,7 @@ local aimStates = setmetatable({}, {__mode = "k"})
 local function getAimState(char)
   local s = aimStates[char]
   if not s then
-    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(0.15, 0.30) }
+    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(0.10, 0.50) }
     aimStates[char] = s
   end
   return s
@@ -799,7 +799,7 @@ local function computeAimWorld(char, dt)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
-  local t = clamp(s.zoneT + st.airTShift, 0.02, 0.50)
+  local t = clamp(s.zoneT + st.airTShift, 0.0, 0.90)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
@@ -968,11 +968,13 @@ local function getCandidates(cursor, fovR, currentChar)
   local umx, umy = st.mouseDeltaX, st.mouseDeltaY
   local um = vlen(umx, umy)
   for _, cd in ipairs(list) do
+    -- CAMBIO: KEEP_BONUS mucho más bajo (1.0) para que no se quede pegado al target actual
     local score = cd.sd + cd.wd * C.SCORE_DIST_W - (cd.isCurrent and C.KEEP_BONUS * (1 - steerH) or 0)
     if um > 0.5 and steerH > 0 then
       local dx, dy = cd.spos.X - cursor.X, cd.spos.Y - cursor.Y
       local dm = vlen(dx, dy)
       if dm > 1 then
+        -- CAMBIO: SWITCH_INTENT_BONUS mucho más alto (250) - el mouse manda
         local intentScore = ((dx * umx + dy * umy) / (dm * um)) * C.SWITCH_INTENT_BONUS * steerH
         score = score - intentScore
       end
@@ -1104,6 +1106,7 @@ local function selectTarget(cursor, dt)
 
   if #c == 0 then
     if st.target and st.targetChar and st.targetChar.Parent then
+      -- CAMBIO: STICKY_GRACE más bajo (0.8) - suelta más rápido
       local grace = st.userRelease and 0 or C.STICKY_GRACE
       if (clock() - st.lastValidTime) < grace then return end
       dropTarget()
@@ -1120,7 +1123,7 @@ local function selectTarget(cursor, dt)
   end
 
   local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
-  local strongMouseIntent = (um > 50 and steerH > 0.3) or st.userRelease
+  local strongMouseIntent = (um > 40 and steerH > 0.2) or st.userRelease
   
   local shouldSwitch = false
   if not st.target or not st.targetChar or not st.targetChar.Parent then
@@ -1131,37 +1134,41 @@ local function selectTarget(cursor, dt)
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
     
+    -- CAMBIO: con strongMouseIntent más sensible, switch instantáneo
     if strongMouseIntent and found and best.char ~= st.targetChar then
       shouldSwitch = true
     elseif not found then
-      if (clock() - st.lastValidTime) > 0.2 and (steerH > 0.15 or st.userRelease) then
+      if (clock() - st.lastValidTime) > 0.15 and (steerH > 0.1 or st.userRelease) then
         shouldSwitch = true
       elseif shouldKeepCurrentTarget(st.targetChar, st.targetWorldD) then
         shouldSwitch = false
-      elseif (clock() - st.lastValidTime) > 0.15 and (steerH > 0.1 or st.userRelease) then
+      elseif (clock() - st.lastValidTime) > 0.10 and (steerH > 0.08 or st.userRelease) then
         shouldSwitch = true
       end
     else
       local scoreDiff = (curScore or 0) - (best.score or 0)
-      local requiredMargin = C.SWITCH_MARGIN * (1 - steerH * 0.7)
+      -- CAMBIO: SWITCH_MARGIN más bajo (2.0) - cambia más fácil
+      local requiredMargin = C.SWITCH_MARGIN * (1 - steerH * 0.8)
       
       if strongMouseIntent then
-        requiredMargin = requiredMargin * 0.3
+        requiredMargin = requiredMargin * 0.2
       end
       
-      if scoreDiff > requiredMargin and (steerH > 0.05 or not curVis or st.userRelease) then
+      if scoreDiff > requiredMargin and (steerH > 0.03 or not curVis or st.userRelease) then
         shouldSwitch = true
       end
     end
   end
 
+  -- CAMBIO: SWITCH_DWELL casi eliminado (0.01)
   if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent and not strongMouseIntent then
     if st.pendChar == best.char then st.pendT = st.pendT + dt else st.pendChar = best.char; st.pendT = 0 end
-    if st.pendT < C.SWITCH_DWELL * (1 - 0.85 * steerH) and not st.userRelease then shouldSwitch = false end
+    if st.pendT < C.SWITCH_DWELL * (1 - 0.9 * steerH) and not st.userRelease then shouldSwitch = false end
   else
     st.pendChar = nil; st.pendT = 0
   end
   
+  -- CAMBIO: SWITCH_MIN_INTERVAL más bajo (0.05)
   if (clock() - st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL and not strongMouseIntent then
     shouldSwitch = false
   end
@@ -1263,14 +1270,15 @@ local function updatePred(dt)
     st.predictability = expDecay(st.predictability, 0.5, 0.5, dt)
   end
   st.dirChangeT = math.max(st.dirChangeT - dt, 0)
+  -- CAMBIO: PRED_INERTIA más rápido
   local tau = vmag > C.PRED_INERTIA_FAST_VEL and C.PRED_INERTIA_FAST_TAU or C.PRED_INERTIA_TAU
   local pmag = math.sqrt(st.predVx * st.predVx + st.predVz * st.predVz)
   if st.predInit and pmag > 2 then
     if vmag > 2 then
       local dotv = (srcX * st.predVx + srcZ * st.predVz) / (vmag * pmag)
-      if dotv < 0.35 then tau = math.min(tau, 0.09) end
+      if dotv < 0.35 then tau = math.min(tau, 0.08) end
     end
-    if vmag < pmag * 0.4 then tau = math.min(tau, 0.10) end
+    if vmag < pmag * 0.4 then tau = math.min(tau, 0.09) end
   end
   if not st.predInit then
     st.predVx, st.predVz, st.predVy = srcX, srcZ, srcY
@@ -1453,27 +1461,23 @@ local function updateEnemySpeed(dt)
   st.enemySpeedSmooth = expDecay(st.enemySpeedSmooth, speed, C.ENEMY_SPEED_DETECT_TAU, dt)
 end
 
--- NUEVA FUNCIÓN: detectar overshoot (cuando el aimbot se pasa del target)
 local function updateOvershootDetection(errX, errY, dt)
   if not C.OVERSHOOT_ENABLE then return 1.0 end
   
   local eMag = vlen(errX, errY)
   local prevMag = vlen(st.prevErrX, st.prevErrY)
   
-  -- Detectar si el error cambió de dirección (el aimbot se pasó)
   local dotProduct = 0
   if prevMag > 2 and eMag > 2 then
     dotProduct = (errX * st.prevErrX + errY * st.prevErrY) / (eMag * prevMag)
   end
   
-  -- Si el error cambió de dirección drásticamente Y la velocidad de tracking es alta
   local trackVel = vlen(st.vx, st.vy)
   if dotProduct < -0.3 and trackVel > C.OVERSHOOT_MIN_VEL and prevMag > 5 then
     st.overshootDetected = true
     st.overshootTimer = C.OVERSHOOT_DETECT_TAU
   end
   
-  -- Decrementar timer
   if st.overshootTimer > 0 then
     st.overshootTimer = st.overshootTimer - dt
     if st.overshootTimer <= 0 then
@@ -1481,11 +1485,9 @@ local function updateOvershootDetection(errX, errY, dt)
     end
   end
   
-  -- Guardar error anterior
   st.prevErrX = errX
   st.prevErrY = errY
   
-  -- Retornar multiplicador de freno
   if st.overshootDetected then
     return C.OVERSHOOT_BRAKE
   end
@@ -1714,6 +1716,7 @@ local function enemySpeedMult()
   return lerp(C.ENEMY_SPEED_MULT_MIN, C.ENEMY_SPEED_MULT_MAX, t)
 end
 
+-- FLICKS MÁS VARIADOS Y NATURALES
 local function updateFlickAndMicro(errX, errY, dt)
   local eMag = vlen(errX, errY)
   
@@ -1721,17 +1724,23 @@ local function updateFlickAndMicro(errX, errY, dt)
     local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 2.5, eMag)
     local maxFlick = eMag * C.FLICK_MAX_RATIO
     
+    -- Variación aleatoria más fuerte para flicks más interesantes
     local variationX = (rnd() - 0.5) * C.FLICK_VARIATION
     local variationY = (rnd() - 0.5) * C.FLICK_VARIATION
     
-    local targetFlickVX = clamp(errX * C.FLICK_GAIN * flickStrength * (1 + variationX), -maxFlick, maxFlick)
+    -- A veces el flick se va un poco al lado (comportamiento humano)
+    local sideBias = (rnd() - 0.5) * 0.15
+    
+    local targetFlickVX = clamp(errX * C.FLICK_GAIN * flickStrength * (1 + variationX) + sideBias * eMag * 0.1, -maxFlick, maxFlick)
     local targetFlickVY = clamp(errY * C.FLICK_GAIN * flickStrength * (1 + variationY), -maxFlick, maxFlick)
     
+    -- Decay más marcado para rebote más natural
     st.flickVX = st.flickVX * C.FLICK_DECAY + targetFlickVX * (1 - C.FLICK_DECAY)
     st.flickVY = st.flickVY * C.FLICK_DECAY + targetFlickVY * (1 - C.FLICK_DECAY)
   else
-    st.flickVX = st.flickVX * 0.82
-    st.flickVY = st.flickVY * 0.82
+    -- Decay más rápido cuando no hay flick
+    st.flickVX = st.flickVX * 0.78
+    st.flickVY = st.flickVY * 0.78
   end
   
   if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
@@ -1784,7 +1793,6 @@ local function solve(cursor, aimX, aimY, dt)
     friendMod = C.FRIEND_SPEED_MULT
   end
   
-  -- NUEVO: detectar overshoot y aplicar freno
   local overshootMod = updateOvershootDetection(errX, errY, dt)
 
   local restWant = (not busy) and tv < C.REST_VEL and zoneN < C.REST_ZONE and st.evState == "in" and st.ambW < 0.05
@@ -1945,7 +1953,6 @@ local function solve(cursor, aimX, aimY, dt)
   local distMul = distanceScale()
   local enemyMul = enemySpeedMult()
   
-  -- CAMBIO CLAVE: aplicar overshootMod al tracking
   local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * initialSlowMod * enemyMul * friendMod * overshootMod
   local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * enemyMul * friendMod
 
@@ -1971,7 +1978,6 @@ local function solve(cursor, aimX, aimY, dt)
   local dtc = math.max(dt, 0.004)
   local axA = math.min(1 - math.exp(-kx * dtc), C.ALPHA_MAX)
   local ayA = math.min(1 - math.exp(-ky * dtc), C.ALPHA_MAX)
-  -- CAMBIO CLAVE: aplicar overshootMod a la velocidad objetivo
   local vdx = clamp((exEff * (axA / dtc) + vffx * ffG) * overshootMod, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vdy = clamp((eyEff * (ayA / dtc) + vffy * ffG * kyMul) * overshootMod, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vA = 1 - math.exp(-dtc / vtau)
