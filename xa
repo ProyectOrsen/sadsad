@@ -27,8 +27,9 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "7.5.0" }
+local MY = { dead = false, conns = {}, version = "7.6.0" }
 _G.AA = MY
+_G.AA_Friends = _G.AA_Friends or {}
 
 local clock = os.clock
 local RNG   = Random.new()
@@ -113,7 +114,6 @@ local C = {
   LOST_TRAIL_TAU = 0.15, LOST_TRAIL_END = 0.5, LOST_MAX_TRAVEL = 30.0,
   RELEASE_MAX_PIXELS = 20,
 
-  -- SWITCHING INSTANTÁNEO - basado en el mouse
   SWITCH_MIN_INTERVAL = 0.08, SWITCH_DWELL = 0.02, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 3.0, KEEP_BONUS = 2.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 150.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
@@ -123,7 +123,6 @@ local C = {
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
-  -- TRACKING MÁS DIRECTO Y RÁPIDO
   TRACK_TAU = 0.020, TRACK_K_MAX = 70.0,
   VTAU_FAR = 0.015, VTAU_NEAR = 0.028,
   TRACK_LAG_COMP = 0.5, TRACK_ACCEL = 110000.0, TRACK_VMAX = 28000.0,
@@ -168,8 +167,9 @@ local C = {
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
 
+  -- CAMBIO PRINCIPAL: ZONE_TAU más bajo para cambio rápido cabeza↔torso
   ZONE_T_MIN = 0.03, ZONE_T_MAX = 0.45, ZONE_T_FIRST_MIN = 0.15, ZONE_NO_HEAD_T = 0.6,
-  ZONE_FREQ = 0.20, ZONE_TAU = 0.45, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
+  ZONE_FREQ = 0.35, ZONE_TAU = 0.25, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
   BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
@@ -208,7 +208,6 @@ local C = {
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.65, DIST_SPEED_MULT_FAR = 1.0,
 
-  -- FLICKS RÁPIDOS Y NATURALES
   FLICK_ENABLE = true, FLICK_THRESHOLD = 18.0, FLICK_GAIN = 0.65, FLICK_TAU = 0.06,
   FLICK_MAX_RATIO = 0.45, FLICK_DECAY = 0.70, FLICK_VARIATION = 0.12,
   MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
@@ -223,6 +222,9 @@ local C = {
   ENEMY_SPEED_MULT_MIN = 1.0,
   ENEMY_SPEED_MULT_MAX = 2.0,
   ENEMY_SPEED_THRESHOLD = 6.0,
+  
+  -- NUEVO: multiplicador de velocidad para amigos agregados
+  FRIEND_SPEED_MULT = 0.50,
 }
 
 local st = {
@@ -277,7 +279,26 @@ local st = {
   outOfFovTimer = 0, targetOutOfFov = false,
   
   enemySpeedSmooth = 0,
+  
+  -- NUEVO: tracking del target actual si es amigo
+  currentTargetIsFriend = false,
 }
+
+-- NUEVA FUNCIÓN: verificar si el character es un amigo agregado
+local function isAimFriend(char)
+  if not char then return false end
+  local plr = Players:GetPlayerFromCharacter(char)
+  if not plr then return false end
+  
+  -- Verificar por nombre
+  if _G.AA_Friends[plr.Name] then return true end
+  if _G.AA_Friends[plr.DisplayName] then return true end
+  
+  -- Verificar por userId
+  if _G.AA_Friends[plr.UserId] then return true end
+  
+  return false
+end
 
 local function medianOf(arr)
   local n = #arr
@@ -772,9 +793,11 @@ local function computeAimWorld(char, dt)
   s.noiseT = s.noiseT + dt
   local topY = (head and head.Position.Y or root.Position.Y + 2.0) + 0.3
   local botY = root.Position.Y - 2.5
+  -- CAMBIO: ZONE_FREQ más alto para variar más rápido entre cabeza/torso
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
+  -- CAMBIO: ZONE_TAU más bajo para transición más rápida
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
   local t = clamp(s.zoneT + st.airTShift, 0.02, 0.50)
   local y = lerp(topY, botY, t)
@@ -835,6 +858,7 @@ local function dropTarget()
   st.initialSlowdown = 0
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
+  st.currentTargetIsFriend = false
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -851,6 +875,10 @@ local function acquireTarget(chosen, wasExisting)
   st.arcBias = (rnd() < 0.5 and -1 or 1) * rRange(0.35, 0.9)
   st.evRetries = 0
   st.evState = "wait"
+  
+  -- NUEVO: detectar si el target es amigo
+  st.currentTargetIsFriend = isAimFriend(chosen.char)
+  
   if wasExisting then
     st.evTimer = C.SWITCH_RT; st.waitPull = C.SWITCH_PULL; st.waitFF = 0.8; st.switchRamp = 0
     st.initialSlowdown = 0
@@ -939,7 +967,6 @@ local function getCandidates(cursor, fovR, currentChar)
   local um = vlen(umx, umy)
   for _, cd in ipairs(list) do
     local score = cd.sd + cd.wd * C.SCORE_DIST_W - (cd.isCurrent and C.KEEP_BONUS * (1 - steerH) or 0)
-    -- INTENCIÓN DEL MOUSE MUY FUERTE: si el mouse se mueve hacia otro target, ese target gana MUCHOS puntos
     if um > 0.5 and steerH > 0 then
       local dx, dy = cd.spos.X - cursor.X, cd.spos.Y - cursor.Y
       local dm = vlen(dx, dy)
@@ -1090,7 +1117,6 @@ local function selectTarget(cursor, dt)
     return
   end
 
-  -- DETECTAR INTENCIÓN CLARA DEL MOUSE
   local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
   local strongMouseIntent = (um > 50 and steerH > 0.3) or st.userRelease
   
@@ -1103,7 +1129,6 @@ local function selectTarget(cursor, dt)
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
     
-    -- SI HAY INTENCIÓN CLARA DEL MOUSE, SWITCH INSTANTÁNEO
     if strongMouseIntent and found and best.char ~= st.targetChar then
       shouldSwitch = true
     elseif not found then
@@ -1118,7 +1143,6 @@ local function selectTarget(cursor, dt)
       local scoreDiff = (curScore or 0) - (best.score or 0)
       local requiredMargin = C.SWITCH_MARGIN * (1 - steerH * 0.7)
       
-      -- Si hay intención fuerte del mouse, requerir menos diferencia
       if strongMouseIntent then
         requiredMargin = requiredMargin * 0.3
       end
@@ -1129,7 +1153,6 @@ local function selectTarget(cursor, dt)
     end
   end
 
-  -- PENDCHAR: solo aplicar si NO hay intención fuerte del mouse
   if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent and not strongMouseIntent then
     if st.pendChar == best.char then st.pendT = st.pendT + dt else st.pendChar = best.char; st.pendT = 0 end
     if st.pendT < C.SWITCH_DWELL * (1 - 0.85 * steerH) and not st.userRelease then shouldSwitch = false end
@@ -1663,7 +1686,6 @@ local function updateFlickAndMicro(errX, errY, dt)
     local targetFlickVX = clamp(errX * C.FLICK_GAIN * flickStrength * (1 + variationX), -maxFlick, maxFlick)
     local targetFlickVY = clamp(errY * C.FLICK_GAIN * flickStrength * (1 + variationY), -maxFlick, maxFlick)
     
-    -- Rebote más natural con decay más rápido
     st.flickVX = st.flickVX * C.FLICK_DECAY + targetFlickVX * (1 - C.FLICK_DECAY)
     st.flickVY = st.flickVY * C.FLICK_DECAY + targetFlickVY * (1 - C.FLICK_DECAY)
   else
@@ -1714,6 +1736,12 @@ local function solve(cursor, aimX, aimY, dt)
   if st.initialSlowdown > 0 then
     initialSlowMod = lerp(C.INITIAL_SLOWDOWN_MIN, 1.0, smoothstep(0, C.INITIAL_SLOWDOWN_DURATION, C.INITIAL_SLOWDOWN_DURATION - st.initialSlowdown))
     st.initialSlowdown = st.initialSlowdown - dt
+  end
+
+  -- NUEVO: multiplicador para amigos agregados (solo afecta a ellos)
+  local friendMod = 1.0
+  if st.currentTargetIsFriend then
+    friendMod = C.FRIEND_SPEED_MULT
   end
 
   local restWant = (not busy) and tv < C.REST_VEL and zoneN < C.REST_ZONE and st.evState == "in" and st.ambW < 0.05
@@ -1874,8 +1902,9 @@ local function solve(cursor, aimX, aimY, dt)
   local distMul = distanceScale()
   local enemyMul = enemySpeedMult()
   
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * initialSlowMod * enemyMul
-  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * enemyMul
+  -- CAMBIO CLAVE: aplicar friendMod a kScale y kMax (solo afecta a amigos)
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * initialSlowMod * enemyMul * friendMod
+  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * enemyMul * friendMod
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
   local kyMul = lerp(1, C.FOV_Y_SCALE, st.fovG)
@@ -1892,7 +1921,6 @@ local function solve(cursor, aimX, aimY, dt)
   local pmx, pmy = pendingMouse()
   local weight = 1 - smoothstep(0.6, 2.0, zoneN)
   local vtau = lerp(C.VTAU_FAR, C.VTAU_NEAR, weight)
-  -- LAG COMP REDUCIDO: tracking más directo
   local lagC = C.TRACK_LAG_COMP * vtau
   local ffG = st.fgS * engage
   local exEff = sErrX - pmx * st.sensX * C.PRED_COMP - (st.vx - vffx * ffG) * lagC
@@ -1903,7 +1931,8 @@ local function solve(cursor, aimX, aimY, dt)
   local vdx = clamp(exEff * (axA / dtc) + vffx * ffG, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul, -C.TRACK_VMAX, C.TRACK_VMAX)
   local vA = 1 - math.exp(-dtc / vtau)
-  local mdv = C.TRACK_ACCEL * dtc * distMul * enemyMul
+  -- CAMBIO CLAVE: aplicar friendMod a mdv (aceleración máxima)
+  local mdv = C.TRACK_ACCEL * dtc * distMul * enemyMul * friendMod
   st.vx = st.vx + clamp((vdx - st.vx) * vA, -mdv, mdv)
   st.vy = st.vy + clamp((vdy - st.vy) * vA, -mdv, mdv)
 
@@ -1915,7 +1944,7 @@ local function solve(cursor, aimX, aimY, dt)
       local al2 = (mxs * errX + mys * errY) / (momM * eMag)
       local rel2 = smoothstep(0.0, 0.6, al2)
       local rem = math.max(al2 * eMag, 0)
-      local vlim = math.sqrt(2 * C.TRACK_ACCEL * 0.5 * rem)
+      local vlim = math.sqrt(2 * C.TRACK_ACCEL * 0.5 * rem * friendMod)
       local carry = math.min(momM * 0.6 * rel2, vlim)
       hx, hy = mxs / momM * carry, mys / momM * carry
     end
@@ -1928,13 +1957,14 @@ local function solve(cursor, aimX, aimY, dt)
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
   local flickX, flickY = updateFlickAndMicro(errX, errY, dt)
-  fx = fx + flickX * engage
-  fy = fy + flickY * engage
+  -- CAMBIO CLAVE: aplicar friendMod a flicks también
+  fx = fx + flickX * engage * friendMod
+  fy = fy + flickY * engage * friendMod
 
   if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving then
     local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
-    fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65
-    fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms
+    fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65 * friendMod
+    fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms * friendMod
   end
 
   if st.tpActive > 0.01 then
@@ -1946,9 +1976,8 @@ local function solve(cursor, aimX, aimY, dt)
   fx = clamp(fx, -cap, cap)
   fy = clamp(fy, -cap * 0.9 - 0.3, cap * 0.9 + 0.3)
   local fm = vlen(fx, fy)
-  if fm > C.SPEED_HARD_CAP then local s = C.SPEED_HARD_CAP / fm; fx, fy = fx * s, fy * s end
+  if fm > C.SPEED_HARD_CAP * friendMod then local s = (C.SPEED_HARD_CAP * friendMod) / fm; fx, fy = fx * s, fy * s end
 
-  -- OUTPUT MÁS DIRECTO: menos suavizado
   local oa = 1 - math.exp(-dtc / C.OUT_TAU)
   st.outX = st.outX + (fx - st.outX) * oa
   st.outY = st.outY + (fy - st.outY) * oa
@@ -2010,6 +2039,7 @@ local function releaseAll()
   st.initialSlowdown = 0
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
+  st.currentTargetIsFriend = false
 end
 
 local function beginHold()
