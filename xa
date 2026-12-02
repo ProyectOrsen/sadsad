@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "7.0.0" }
+local MY = { dead = false, conns = {}, version = "7.1.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -113,11 +113,19 @@ local C = {
   LOST_TRAIL_TAU = 0.15, LOST_TRAIL_END = 0.5, LOST_MAX_TRAVEL = 30.0,
   RELEASE_MAX_PIXELS = 20,
 
-  SWITCH_MIN_INTERVAL = 0.4, SWITCH_DWELL = 0.15, SWITCH_STEER_SPEED = 180.0,
-  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 10.0, KEEP_BONUS = 8.0, SCORE_DIST_W = 0.03,
-  SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
+  -- TARGET SWITCHING MEJORADO
+  SWITCH_MIN_INTERVAL = 0.5, SWITCH_DWELL = 0.25, SWITCH_STEER_SPEED = 180.0,
+  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 15.0, KEEP_BONUS = 12.0, SCORE_DIST_W = 0.03,
+  SWITCH_INTENT_BONUS = 80.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.05, SWITCH_PULL = 0.5,
-  STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
+  STICKY_GRACE = 4.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
+  
+  -- NUEVO: sistema de switch confidence
+  SWITCH_CONF_FRAMES = 8, SWITCH_CONF_THRESHOLD = 0.75,
+  
+  -- NUEVO: mantener target aunque no esté en FOV si está cerca
+  KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
+  KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
   TRACK_TAU = 0.038, TRACK_K_MAX = 45.0,
   VTAU_FAR = 0.025, VTAU_NEAR = 0.04,
@@ -168,10 +176,11 @@ local C = {
   BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
+  -- PREDICT REDUCIDO DE CERCA (hasta 100 studs gradual)
   PRED_V0 = 5.0, PRED_V1 = 10.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
-  PRED_GAIN = 0.9, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
+  PRED_GAIN = 0.75, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
   PRED_RADIAL_KEEP = 0.12, PRED_MAX = 14.0, LEAD_SMOOTH_TAU = 0.07,
-  PRED_CLOSE_NEAR = 4.0, PRED_CLOSE_FAR = 25.0, PRED_CLOSE_MIN_SCALE = 0.5,
+  PRED_CLOSE_NEAR = 8.0, PRED_CLOSE_FAR = 100.0, PRED_CLOSE_MIN_SCALE = 0.75,
   PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
@@ -262,9 +271,13 @@ local st = {
   lastTargetState = "unknown", stateChangeDelay = 0,
   
   initialSlowdown = 0,
+  
+  -- NUEVO: sticky target tracking
+  outOfFovTimer = 0, targetOutOfFov = false,
+  
+  -- NUEVO: switch confidence
+  switchConfHistory = {}, switchConfCount = 0,
 }
-
-
 
 local function medianOf(arr)
   local n = #arr
@@ -820,6 +833,8 @@ local function dropTarget()
   st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
   st.initialSlowdown = 0
+  st.outOfFovTimer = 0; st.targetOutOfFov = false
+  st.switchConfHistory = {}; st.switchConfCount = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -853,6 +868,21 @@ local function acquireTarget(chosen, wasExisting)
   st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
   st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
+  st.outOfFovTimer = 0; st.targetOutOfFov = false
+  st.switchConfHistory = {}; st.switchConfCount = 0
+end
+
+-- NUEVA FUNCIÓN: verificar si el target actual debe mantenerse aunque no esté en FOV
+local function shouldKeepCurrentTarget(currentChar, currentWorldD)
+  if not currentChar or not currentChar.Parent then return false end
+  if not targetAlive(currentChar) then return false end
+  
+  -- Si está muy cerca, mantenerlo aunque no esté en FOV
+  if currentWorldD <= C.KEEP_TARGET_OUT_OF_FOV_DIST then
+    return true
+  end
+  
+  return false
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -982,9 +1012,28 @@ local function updateAssist(dt)
   st.assistK = expDecay(st.assistK, target, target > st.assistK and 0.08 or 0.25, dt)
 end
 
+-- NUEVA FUNCIÓN: actualizar switch confidence
+local function updateSwitchConfidence(shouldSwitch)
+  table.insert(st.switchConfHistory, shouldSwitch and 1 or 0)
+  while #st.switchConfHistory > C.SWITCH_CONF_FRAMES do
+    table.remove(st.switchConfHistory, 1)
+  end
+  
+  local sum = 0
+  for _, v in ipairs(st.switchConfHistory) do
+    sum = sum + v
+  end
+  
+  local conf = sum / math.max(#st.switchConfHistory, 1)
+  st.switchConfCount = conf
+  
+  return conf >= C.SWITCH_CONF_THRESHOLD
+end
+
 local function selectTarget(cursor, dt)
   if st.targetChar and not targetAlive(st.targetChar) then
     dropTarget(); st.vx = st.vx * 0.3; st.vy = st.vy * 0.3
+    return
   end
   local steer = clamp((st.mouseSpeedSmooth or 0) / C.SWITCH_STEER_SPEED, 0, 1)
   st.steer = steer
@@ -1002,10 +1051,39 @@ local function selectTarget(cursor, dt)
     st.userRelease = st.releaseT > C.RELEASE_INTENT_TIME
   end
 
-  if st.yankDetected and st.targetChar then dropTarget() end
+  if st.yankDetected and st.targetChar then dropTarget() return end
 
   local c = getCandidates(cursor, C.FOV, st.targetChar)
   local haveCur = st.target and st.targetChar and targetAlive(st.targetChar)
+  
+  -- NUEVO: tracking out-of-FOV del target actual
+  if haveCur then
+    local inFov = false
+    for _, cd in ipairs(c) do
+      if cd.char == st.targetChar then inFov = true; break end
+    end
+    
+    if not inFov then
+      if not st.targetOutOfFov then
+        st.targetOutOfFov = true
+        st.outOfFovTimer = 0
+      end
+      st.outOfFovTimer = st.outOfFovTimer + dt
+      
+      -- Si el target está cerca y vivo, mantenerlo aunque no esté en FOV
+      if shouldKeepCurrentTarget(st.targetChar, st.targetWorldD) then
+        if st.outOfFovTimer < C.KEEP_TARGET_OUT_OF_FOV_TIME then
+          -- Mantener target actual, no procesar switching
+          st.lastValidTime = clock()
+          return
+        end
+      end
+    else
+      st.targetOutOfFov = false
+      st.outOfFovTimer = 0
+    end
+  end
+  
   if haveCur and st.aimVisible then
     local filtered = {}
     for _, cd in ipairs(c) do
@@ -1030,6 +1108,8 @@ local function selectTarget(cursor, dt)
     st.targetWorldD = best.wd
     st.lastValidTime = clock()
     if best.trueVisible then st.lastVisTime = clock() end
+    -- Resetear switch confidence cuando el target actual es el mejor
+    updateSwitchConfidence(false)
     return
   end
 
@@ -1041,11 +1121,41 @@ local function selectTarget(cursor, dt)
     for _, cd in ipairs(c) do
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
+    
+    -- NUEVO: si el usuario no está moviendo el mouse con intención de cambiar, ser más conservador
+    local userIntentToSwitch = st.userRelease or (st.mouseSpeedSmooth > C.RELEASE_INTENT_SPEED * 0.7 and steerH > 0.4)
+    
     if not found then
-      if (clock() - st.lastValidTime) > 0.3 and (steerH > 0.3 or st.userRelease) then shouldSwitch = true end
-    elseif best.score + C.SWITCH_MARGIN * (1 - steerH) < curScore and (steerH > 0.12 or not curVis or st.userRelease) then
-      shouldSwitch = true
+      -- Target actual no está en la lista de candidatos
+      if (clock() - st.lastValidTime) > 0.5 and userIntentToSwitch then
+        shouldSwitch = true
+      elseif shouldKeepCurrentTarget(st.targetChar, st.targetWorldD) then
+        -- Mantener target aunque no esté en candidatos si está cerca
+        shouldSwitch = false
+      elseif (clock() - st.lastValidTime) > 0.3 and (steerH > 0.3 or st.userRelease) then
+        shouldSwitch = true
+      end
+    else
+      -- Target actual está en candidatos pero no es el mejor
+      local scoreDiff = (curScore or 0) - (best.score or 0)
+      local requiredMargin = C.SWITCH_MARGIN * (1 - steerH)
+      
+      -- Si el usuario no tiene intención de cambiar, requerir más diferencia
+      if not userIntentToSwitch then
+        requiredMargin = requiredMargin * 1.5
+      end
+      
+      if scoreDiff > requiredMargin and (steerH > 0.12 or not curVis or st.userRelease) then
+        shouldSwitch = true
+      end
     end
+  end
+
+  -- NUEVO: aplicar switch confidence
+  if shouldSwitch then
+    shouldSwitch = updateSwitchConfidence(true)
+  else
+    updateSwitchConfidence(false)
   end
 
   if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent then
@@ -1208,7 +1318,9 @@ local function updatePredLearn(rootPos, leadAlong)
 end
 
 local function predCloseScale()
-  local t = clamp(((st.targetWorldD or 99) - C.PRED_CLOSE_NEAR) / math.max(C.PRED_CLOSE_FAR - C.PRED_CLOSE_NEAR, 1), 0, 1)
+  local d = st.targetWorldD or 99
+  -- Transición gradual desde PRED_CLOSE_NEAR hasta PRED_CLOSE_FAR (100 studs)
+  local t = clamp((d - C.PRED_CLOSE_NEAR) / math.max(C.PRED_CLOSE_FAR - C.PRED_CLOSE_NEAR, 1), 0, 1)
   t = t * t * (3 - 2 * t)
   return lerp(C.PRED_CLOSE_MIN_SCALE, 1.0, t)
 end
@@ -1333,7 +1445,16 @@ end
 
 local function computeAim(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
-  if not root then return nil end
+  if not root then 
+    -- NUEVO: si perdimos el root pero tenemos lastKnownAimWorld, usarlo
+    if st.lastKnownAimWorld and st.targetOutOfFov then
+      local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+      if sp.Z > 0 then
+        return st.lastKnownAimScreenX, st.lastKnownAimScreenY
+      end
+    end
+    return nil 
+  end
   local hum = char:FindFirstChildOfClass("Humanoid")
   st.targetAirborne = (hum and hum.FloorMaterial == Enum.Material.Air) or false
   st.airTShift = expDecay(st.airTShift, st.targetAirborne and C.AIR_AIM_T_SHIFT or 0, 0.12, dt)
@@ -1341,7 +1462,15 @@ local function computeAim(char, dt)
   updateTargetState(dt)
 
   local base = computeAimWorld(char, dt)
-  if not base then return nil end
+  if not base then 
+    if st.lastKnownAimWorld and st.targetOutOfFov then
+      local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+      if sp.Z > 0 then
+        return st.lastKnownAimScreenX, st.lastKnownAimScreenY
+      end
+    end
+    return nil 
+  end
   updatePred(dt)
 
   local vis, altPos = Vis.modelVisible(char, base, true)
@@ -1349,6 +1478,14 @@ local function computeAim(char, dt)
     st.hiddenT = st.hiddenT + dt
     if st.hiddenT > C.HIDE_GRACE then
       st.aimVisible = false
+      -- NUEVO: si está out of FOV, usar lastKnownAimWorld
+      if st.targetOutOfFov and st.lastKnownAimWorld then
+        local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+        if sp.Z > 0 then
+          st.hidden = false
+          return st.lastKnownAimScreenX, st.lastKnownAimScreenY
+        end
+      end
       return nil
     end
   else
@@ -1378,7 +1515,15 @@ local function computeAim(char, dt)
   end
 
   local sp = camera:WorldToViewportPoint(world)
-  if sp.Z <= 0 then return nil end
+  if sp.Z <= 0 then 
+    if st.targetOutOfFov and st.lastKnownAimWorld then
+      local lsp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+      if lsp.Z > 0 then
+        return st.lastKnownAimScreenX, st.lastKnownAimScreenY
+      end
+    end
+    return nil 
+  end
   local bsp = camera:WorldToViewportPoint(base)
   if bsp.Z > 0 then
     local ox, oy = sp.X - bsp.X, sp.Y - bsp.Y
@@ -1392,6 +1537,9 @@ local function computeAim(char, dt)
     end
   end
   st.aimWorld = world
+  st.lastKnownAimWorld = world
+  st.lastKnownAimScreenX = sp.X
+  st.lastKnownAimScreenY = sp.Y
   st.hidden = false
   st.looseT = st.looseT + dt
   local loose = 0
@@ -1512,10 +1660,8 @@ end
 local function updateFlickAndMicro(errX, errY, dt)
   local eMag = vlen(errX, errY)
   
-  -- Flick: corrección rápida pero controlada cuando el error es grande
   if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD then
     local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 2.5, eMag)
-    -- Cap máximo: el flick nunca puede exceder FLICK_MAX_RATIO del error total
     local maxFlick = eMag * C.FLICK_MAX_RATIO
     local targetFlickVX = clamp(errX * C.FLICK_GAIN * flickStrength, -maxFlick, maxFlick)
     local targetFlickVY = clamp(errY * C.FLICK_GAIN * flickStrength, -maxFlick, maxFlick)
@@ -1526,7 +1672,6 @@ local function updateFlickAndMicro(errX, errY, dt)
     st.flickVY = expDecay(st.flickVY, 0, C.FLICK_TAU * 1.5, dt)
   end
   
-  -- Micro-correction: corrección suave cuando el error es pequeño
   if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
     local microStrength = 1 - smoothstep(C.MICRO_CORRECT_MIN, C.MICRO_CORRECT_MAX, eMag)
     local targetMicroVX = errX * C.MICRO_CORRECT_GAIN * microStrength
@@ -1860,6 +2005,8 @@ local function releaseAll()
   st.aimInit = false
   st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
   st.initialSlowdown = 0
+  st.outOfFovTimer = 0; st.targetOutOfFov = false
+  st.switchConfHistory = {}; st.switchConfCount = 0
 end
 
 local function beginHold()
@@ -1937,7 +2084,19 @@ local function step(dt)
     return
   end
   local targetRoot = st.targetChar:FindFirstChild("HumanoidRootPart")
-  if not targetRoot then handleLost(dt) return end
+  if not targetRoot then
+    -- NUEVO: si no hay root pero targetOutOfFov, seguir usando lastKnownAimWorld
+    if st.targetOutOfFov and st.lastKnownAimWorld then
+      local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+      if sp.Z > 0 then
+        local fx, fy = solve(cursor, st.lastKnownAimScreenX, st.lastKnownAimScreenY, dt)
+        sendMouseRelative(fx, fy)
+        return
+      end
+    end
+    handleLost(dt) 
+    return 
+  end
 
   pushHistory(targetRoot.Position)
   local curPos = targetRoot.Position
