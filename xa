@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "8.1.0" }
+local MY = { dead = false, conns = {}, version = "8.2.0" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -84,9 +84,6 @@ local function fbm1(t, seed, octaves)
   return sum / norm
 end
 
--- ============================================================
--- CACHE DE AMIGOS REALES DE ROBLOX
--- ============================================================
 local friendCache = {}
 local friendPending = {}
 
@@ -186,6 +183,7 @@ local C = {
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
+  -- TRACKING: velocidad/fuerza SIN CAMBIOS (lo que falta es lead, no fuerza)
   TRACK_TAU = 0.024, TRACK_K_MAX = 60.0,
   VTAU_FAR = 0.018, VTAU_NEAR = 0.030,
   TRACK_LAG_COMP = 0.5, TRACK_ACCEL = 95000.0, TRACK_VMAX = 24000.0,
@@ -207,10 +205,19 @@ local C = {
 
   REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.18, REST_ZONE = 0.85, REST_DELAY = 0.20,
 
-  RT_SLOW = 0.08, RT_FAST = 0.03, RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.30, RT_JITTER = 0.08,
+  -- ==========================================================
+  -- REACCIÓN: mucho más variada + más lenta de lejos
+  -- ==========================================================
+  RT_SLOW = 0.09, RT_FAST = 0.035,
+  RT_V0 = 2.0, RT_V1 = 22.0,
+  RT_FIRST = 0.32,
+  RT_JITTER = 0.32,          -- ±32% random por evento (antes 0.08)
+  RT_DIST_NEAR = 40.0,
+  RT_DIST_FAR = 220.0,
+  RT_DIST_MULT = 1.65,       -- de lejos hasta 65% más lento
   JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
   FIRST_PULL = 0.40, FIRST_FF = 0.40, LOST_PULL = 0.30, LOST_FF = 0.30,
-  RT2_MIN = 0.03, RT2_MAX = 0.06, MAX_RETRIES = 2,
+  RT2_MIN = 0.03, RT2_MAX = 0.09, MAX_RETRIES = 2,
 
   JUMP_BASE = 0.11, JUMP_PER_PX = 0.0005, JUMP_MIN = 0.12, JUMP_MAX = 0.28,
   JUMP_LAND = 0.95, JUMP_ARC = 0.14, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
@@ -235,13 +242,27 @@ local C = {
   BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
-  PRED_V0 = 4.0, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
+
+  -- ==========================================================
+  -- LEAD: adelantarse MÁS a distancia media (no fuerza)
+  -- ==========================================================
+  PRED_V0 = 4.0, PRED_V1 = 8.0,
+  PRED_T_BASE = 0.10,
+  PRED_T_DIST = 0.00085,     -- antes 0.0003 → casi 3x más lead por stud
+  PRED_T_MAX = 0.40,         -- antes 0.32
   PRED_GAIN = 1.0, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
-  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 14.0, LEAD_SMOOTH_TAU = 0.07,
-  PRED_CLOSE_NEAR = 8.0, PRED_CLOSE_FAR = 100.0, PRED_CLOSE_MIN_SCALE = 0.7,
-  PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
-  PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
-  PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
+  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 16.0, LEAD_SMOOTH_TAU = 0.06,
+  PRED_CLOSE_NEAR = 8.0,
+  PRED_CLOSE_FAR = 65.0,     -- antes 100 → escala completa ya a 65
+  PRED_CLOSE_MIN_SCALE = 0.7,
+  PRED_MID_START = 35.0,     -- boost extra de lead en distancia media
+  PRED_MID_END = 170.0,
+  PRED_MID_BOOST = 1.30,
+  PRED_BODY_CAP = 5.5,       -- antes 4.5
+  PRED_BODY_CAP_FAR = 11.0,  -- antes 9.0
+  PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
+  PRED_SCREEN_BODY = 1.9, PRED_SCREEN_BODY_MAX = 240.0, PRED_SCREEN_MIN = 38.0,
+  PRED_RAMP_TAU = 0.20, PRED_CONSIST_GATE0 = 0.42, PRED_CONSIST_GATE1 = 0.68,
   PRED_INERTIA_TAU = 0.018, PRED_INERTIA_FAST_TAU = 0.012, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.07, FF_VEL_TAU_DOWN = 0.025,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 6.0, PRED_CONSISTENCY_MIN = 0.55,
@@ -296,17 +317,37 @@ local C = {
   OVERSHOOT_BRAKE = 0.65,
   OVERSHOOT_MIN_VEL = 80.0,
 
-  -- ==========================================================
-  -- ARRANQUE AL MANTENER CLICK (esto es lo que faltaba)
-  -- ==========================================================
-  HOLD_DELAY_MIN   = 0.10,   -- no se mueve NADA en este tiempo
+  HOLD_DELAY_MIN   = 0.10,
   HOLD_DELAY_MAX   = 0.20,
-  HOLD_RAMP_MIN    = 0.55,   -- duración de la subida gradual
+  HOLD_RAMP_MIN    = 0.55,
   HOLD_RAMP_MAX    = 0.80,
-  HOLD_RAMP_FLOOR  = 0.08,   -- velocidad al inicio del ramp (8%)
-  HOLD_RAMP_CURVE  = 2.4,    -- ease-in: más alto = más lento al principio
-  HOLD_VEL_CAP_MIN = 0.12,   -- cap físico de velocidad al inicio
-  HOLD_ASSIST_START = 0.0,   -- assistK arranca en 0
+  HOLD_RAMP_FLOOR  = 0.08,
+  HOLD_RAMP_CURVE  = 2.4,
+  HOLD_VEL_CAP_MIN = 0.12,
+  HOLD_ASSIST_START = 0.0,
+
+  -- ==========================================================
+  -- OVERSHOOT SUTIL = bias del PUNTO DE AIM (NO rebote)
+  -- El aim queda un poquito al lado del cuerpo, no se pasa y vuelve
+  -- ==========================================================
+  AIM_BIAS_ENABLE   = true,
+  AIM_BIAS_AMP      = 0.22,   -- studs laterales (sutil, casi imperceptible)
+  AIM_BIAS_Y_AMP    = 0.09,   -- studs verticales (aún menos)
+  AIM_BIAS_TAU      = 0.32,   -- transición suave entre bias
+  AIM_BIAS_MIN_T    = 0.35,
+  AIM_BIAS_MAX_T    = 0.85,
+  AIM_BIAS_NEAR_SCL = 0.55,   -- de cerca menos bias
+  AIM_BIAS_FAR_SCL  = 1.35,   -- de lejos un poco más
+  AIM_BIAS_SCL_NEAR = 30.0,
+  AIM_BIAS_SCL_FAR  = 200.0,
+  AIM_BIAS_MOVE_REDUCE = 0.65, -- si el target corre rápido, menos bias
+
+  -- ==========================================================
+  -- ARRANQUE IMPRECISO: dirección y velocidad no exactas
+  -- ==========================================================
+  STARTUP_IMPRECISION = 0.42,  -- desvío de dirección
+  STARTUP_SPEED_VAR   = 0.40,  -- variación de magnitud
+  STARTUP_IMP_FREQ    = 2.3,
 }
 
 local st = {
@@ -367,11 +408,15 @@ local st = {
 
   wobbleT = rnd() * 100,
 
-  -- ARRANQUE
   holdDelay = 0,
   holdRamp = 1,
   holdRampTime = 0.65,
   startupMod = 1,
+
+  -- bias lateral del punto de aim
+  aimBiasX = 0, aimBiasY = 0,
+  aimBiasTX = 0, aimBiasTY = 0,
+  aimBiasT = 0,
 }
 
 local function medianOf(arr)
@@ -898,6 +943,9 @@ local function targetAlive(char)
   return char:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
+-- ============================================================
+-- REACCIÓN: variada por evento + más lenta según distancia
+-- ============================================================
 local function reactDelay(first)
   local tv = st.lastTargetVel
   local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
@@ -906,7 +954,15 @@ local function reactDelay(first)
     tv = math.max(tv, math.sqrt(av.X * av.X + av.Z * av.Z))
   end
   local rt = lerp(C.RT_SLOW, C.RT_FAST, smoothstep(C.RT_V0, C.RT_V1, tv))
+
+  -- de lejos, más tiempo de reacción
+  local d = st.targetWorldD or 0
+  local distMul = lerp(1.0, C.RT_DIST_MULT, smoothstep(C.RT_DIST_NEAR, C.RT_DIST_FAR, d))
+  rt = rt * distMul
+
   if st.targetAirborne or math.abs(st.predVy) > C.JUMP_VY then rt = rt * C.JUMP_RT_MULT end
+
+  -- variación fuerte: unos lentos, otros rápidos
   rt = rt * rRange(1 - C.RT_JITTER, 1 + C.RT_JITTER)
   if first then rt = rt * C.RT_FIRST end
   return rt
@@ -925,6 +981,7 @@ local function resetPrediction()
   st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
+  st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
 end
 
 local function dropTarget()
@@ -943,6 +1000,7 @@ local function dropTarget()
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
+  st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1402,6 +1460,15 @@ local function predCloseScale()
   return lerp(C.PRED_CLOSE_MIN_SCALE, 1.0, t)
 end
 
+-- boost extra de lead en distancia media (adelantarse, no fuerza)
+local function predMidBoost()
+  local d = st.targetWorldD or 0
+  local up = smoothstep(C.PRED_MID_START, (C.PRED_MID_START + C.PRED_MID_END) * 0.5, d)
+  local down = 1 - smoothstep((C.PRED_MID_START + C.PRED_MID_END) * 0.5, C.PRED_MID_END, d)
+  local bell = up * down
+  return 1 + (C.PRED_MID_BOOST - 1) * bell
+end
+
 local function lateralizeVel(vx, vz)
   local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
   if not trp then return vx, vz end
@@ -1433,7 +1500,8 @@ local function computeLead(dt, rootPos)
   local aAlong = st.kinAx * vdx + st.kinAz * vdz
   local vproj = clamp(vmag + aAlong * tau * 0.5, 0, vmag * 1.15)
   local lead = vproj * tau * gate * st.predConf * ramp * st.predLearn * C.PRED_GAIN
-  lead = math.min(lead, vmag * tau * C.PRED_GAIN * 1.25, C.PRED_MAX)
+  lead = lead * predMidBoost()
+  lead = math.min(lead, vmag * tau * C.PRED_GAIN * 1.45, C.PRED_MAX)
   local farT = smoothstep(C.PRED_FAR_START, C.PRED_FAR_END, st.targetWorldD or 0)
   lead = math.min(lead, lerp(C.PRED_BODY_CAP, C.PRED_BODY_CAP_FAR, farT))
   lead = lead * predCloseScale()
@@ -1531,6 +1599,35 @@ local function updateEnemySpeed(dt)
   st.enemySpeedSmooth = expDecay(st.enemySpeedSmooth, speed, C.ENEMY_SPEED_DETECT_TAU, dt)
 end
 
+-- ============================================================
+-- BIAS del punto de aim (overshoot sutil, NO rebote)
+-- ============================================================
+local function updateAimBias(dt)
+  if not C.AIM_BIAS_ENABLE then
+    st.aimBiasX = 0; st.aimBiasY = 0
+    return
+  end
+  st.aimBiasT = st.aimBiasT - dt
+  if st.aimBiasT <= 0 then
+    st.aimBiasT = rRange(C.AIM_BIAS_MIN_T, C.AIM_BIAS_MAX_T)
+    -- nuevo objetivo de bias, con signo aleatorio (a veces izq, a veces der)
+    local sign = (rnd() < 0.5) and -1 or 1
+    st.aimBiasTX = sign * rRange(0.45, 1.0) * C.AIM_BIAS_AMP
+    st.aimBiasTY = rRange(-1, 1) * C.AIM_BIAS_Y_AMP
+  end
+  st.aimBiasX = expDecay(st.aimBiasX, st.aimBiasTX, C.AIM_BIAS_TAU, dt)
+  st.aimBiasY = expDecay(st.aimBiasY, st.aimBiasTY, C.AIM_BIAS_TAU, dt)
+end
+
+local function aimBiasScale()
+  local d = st.targetWorldD or 0
+  local s = lerp(C.AIM_BIAS_NEAR_SCL, C.AIM_BIAS_FAR_SCL, smoothstep(C.AIM_BIAS_SCL_NEAR, C.AIM_BIAS_SCL_FAR, d))
+  -- si corre rápido, reducir bias para no fallar
+  local sp = st.enemySpeedSmooth or 0
+  local moveReduce = lerp(1.0, C.AIM_BIAS_MOVE_REDUCE, smoothstep(8, 26, sp))
+  return s * moveReduce
+end
+
 local function updateOvershootDetection(errX, errY, dt)
   if not C.OVERSHOOT_ENABLE then return 1.0 end
   local eMag = vlen(errX, errY)
@@ -1575,6 +1672,7 @@ local function computeAim(char, dt)
 
   updateTargetState(dt)
   updateEnemySpeed(dt)
+  updateAimBias(dt)
 
   local base = computeAimWorld(char, dt)
   if not base then
@@ -1626,6 +1724,15 @@ local function computeAim(char, dt)
   local world = worldT
   if st.ambPos and st.ambW > 0.01 then
     world = worldT:Lerp(Vector3.new(st.ambPos.X, base.Y, st.ambPos.Z), st.ambW)
+  end
+
+  -- OVERSHOOT SUTIL: desplazar el punto objetivo un poquito al lado
+  -- (no es rebote: el aim se queda ahí, no va y vuelve)
+  if C.AIM_BIAS_ENABLE then
+    local bs = aimBiasScale()
+    local right = camera.CFrame.RightVector
+    local up = camera.CFrame.UpVector
+    world = world + right * (st.aimBiasX * bs) + up * (st.aimBiasY * bs)
   end
 
   local sp = camera:WorldToViewportPoint(world)
@@ -1780,7 +1887,6 @@ local function enemySpeedMult()
   return lerp(C.ENEMY_SPEED_MULT_MIN, C.ENEMY_SPEED_MULT_MAX, t)
 end
 
--- FLICKS: ahora escalados por startupMod
 local function updateFlickAndMicro(errX, errY, dt, startupMod)
   local eMag = vlen(errX, errY)
   local sm = startupMod or 1
@@ -1855,9 +1961,6 @@ local function solve(cursor, aimX, aimY, dt)
   local tv = st.lastTargetVel
   local moving = tv > C.REST_VEL * 1.5
 
-  -- ================================================
-  -- STARTUP: delay + ramp (controla TODO el arranque)
-  -- ================================================
   local startupMod = st.startupMod
 
   updateAssist(dt)
@@ -1935,7 +2038,6 @@ local function solve(cursor, aimX, aimY, dt)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
 
-  -- durante el arranque no se permiten jumps bruscos
   local canJump = startupMod > 0.75
 
   if st.evState == "jump" and st.jump then
@@ -2113,6 +2215,27 @@ local function solve(cursor, aimX, aimY, dt)
     fy = fy + nx * w2 * wob * eMag * 0.16 * startupMod
   end
 
+  -- ==========================================================
+  -- ARRANQUE IMPRECISO: dirección y magnitud no exactas
+  -- movimientos visibles pero no quirúrgicos
+  -- ==========================================================
+  if startupMod < 0.98 and eMag > 3 then
+    local conf = (1 - startupMod)
+    local impDirX = fbm1(st.wobbleT * C.STARTUP_IMP_FREQ, 940, 2)
+    local impDirY = fbm1(st.wobbleT * (C.STARTUP_IMP_FREQ * 0.83), 941, 2)
+    local impMag  = fbm1(st.wobbleT * (C.STARTUP_IMP_FREQ * 1.35), 942, 2)
+
+    -- desvío de dirección (perpendicular + un poco paralelo)
+    local devi = C.STARTUP_IMPRECISION * conf
+    fx = fx + ((-ny) * impDirX + nx * impDirX * 0.35) * devi * eMag * 0.20
+    fy = fy + (nx * impDirY + ny * impDirY * 0.35) * devi * eMag * 0.20
+
+    -- velocidad no constante
+    local speedVar = 1 + impMag * C.STARTUP_SPEED_VAR * conf
+    fx = fx * speedVar
+    fy = fy * speedVar
+  end
+
   if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving then
     local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
     fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65 * friendMod * startupMod
@@ -2128,7 +2251,6 @@ local function solve(cursor, aimX, aimY, dt)
   fx = clamp(fx, -cap, cap)
   fy = clamp(fy, -cap * 0.9 - 0.3, cap * 0.9 + 0.3)
 
-  -- CAP FÍSICO escalado por el arranque
   local rampCap = C.SPEED_HARD_CAP * friendMod * lerp(C.HOLD_VEL_CAP_MIN, 1.0, startupMod)
   local fm = vlen(fx, fy)
   if fm > rampCap then local s = rampCap / fm; fx, fy = fx * s, fy * s end
@@ -2138,7 +2260,6 @@ local function solve(cursor, aimX, aimY, dt)
   st.outY = st.outY + (fy - st.outY) * oa
   fx, fy = st.outX, st.outY
 
-  -- multiplicador final de arranque (afecta TODO)
   fx = fx * startupMod
   fy = fy * startupMod
 
@@ -2200,9 +2321,6 @@ local function releaseAll()
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
 end
 
--- ============================================================
--- ARRANQUE: se setea ACÁ, al mantener el click
--- ============================================================
 local function beginHold()
   if st.holding then return end
   st.holding = true
@@ -2230,7 +2348,6 @@ local function endHold()
   dropTarget()
 end
 
--- actualizar el ramp cada frame
 local function updateStartup(dt)
   if st.holdDelay > 0 then
     st.holdDelay = st.holdDelay - dt
@@ -2295,7 +2412,6 @@ local function step(dt)
     return
   end
 
-  -- ARRANQUE primero que nada
   updateStartup(dt)
 
   updateAntiRecoil(dt)
