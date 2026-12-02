@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.4.0" }
+local MY = { dead = false, conns = {}, version = "6.5.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -119,30 +119,30 @@ local C = {
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.05, SWITCH_PULL = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  TRACK_TAU = 0.045, TRACK_K_MAX = 48.0,
-  VTAU_FAR = 0.03, VTAU_NEAR = 0.05,
-  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 55000.0, TRACK_VMAX = 13000.0,
-  ALPHA_MAX = 0.68, PRED_COMP = 0.9, OUT_TAU = 0.015,
+  TRACK_TAU = 0.028, TRACK_K_MAX = 58.0,
+  VTAU_FAR = 0.025, VTAU_NEAR = 0.04,
+  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 75000.0, TRACK_VMAX = 18000.0,
+  ALPHA_MAX = 0.78, PRED_COMP = 0.9, OUT_TAU = 0.010,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
   Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.6,
-  PG_ATTACK = 0.06, PG_RELEASE = 0.10,
+  PG_ATTACK = 0.08, PG_RELEASE = 0.10,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
   ZONE_IN = 0.7, ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 2.0, JUMP_MIN_PX = 24.0,
-  TRACK_PULL_MIN = 0.6, TRACK_PULL_MOVING = 0.95, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.85,
+  TRACK_PULL_MIN = 0.65, TRACK_PULL_MOVING = 0.95, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.90,
   ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
   REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.08, REST_ZONE = 0.85, REST_DELAY = 0.20,
 
-  RT_SLOW = 0.15, RT_FAST = 0.06, RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.45, RT_JITTER = 0.15,
+  RT_SLOW = 0.12, RT_FAST = 0.05, RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.40, RT_JITTER = 0.12,
   JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
-  FIRST_PULL = 0.25, FIRST_FF = 0.25, LOST_PULL = 0.18, LOST_FF = 0.2,
+  FIRST_PULL = 0.30, FIRST_FF = 0.30, LOST_PULL = 0.20, LOST_FF = 0.22,
   RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
 
   JUMP_BASE = 0.11, JUMP_PER_PX = 0.0005, JUMP_MIN = 0.12, JUMP_MAX = 0.28,
@@ -152,10 +152,10 @@ local C = {
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.55, PULSE_MAX_ZONE = 1.05,
   PULSE_GAIN = 0.5, PULSE_DUR = 0.12, PULSE_T_MIN = 0.35, PULSE_T_MAX = 0.9,
 
-  BOOST_RATE = 1.6, BOOST_MAX = 1.1, BOOST_DECAY_TAU = 0.15,
+  BOOST_RATE = 1.8, BOOST_MAX = 1.3, BOOST_DECAY_TAU = 0.15,
   ADAPT_K_AMT = 0.5, ADAPT_V1 = 700.0,
   TREND_BOOST = 0.6, TREND_V0 = 30.0, TREND_V1 = 200.0,
-  CLOSE_BOOST_AMT = 1.2, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
+  CLOSE_BOOST_AMT = 1.5, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
 
   FOV_SETTLE_T = 0.35, FOV_RATE_THR = 6.0, FOV_X_SCALE = 0.7, FOV_Y_SCALE = 0.3,
 
@@ -163,19 +163,19 @@ local C = {
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
 
-  ZONE_T_MIN = 0.03, ZONE_T_MAX = 0.38, ZONE_T_FIRST_MIN = 0.15, ZONE_NO_HEAD_T = 0.6,
+  ZONE_T_MIN = 0.03, ZONE_T_MAX = 0.45, ZONE_T_FIRST_MIN = 0.15, ZONE_NO_HEAD_T = 0.6,
   ZONE_FREQ = 0.20, ZONE_TAU = 0.45, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.14, LOOSE_FREQ = 0.22, MICRO_AMP = 0.15,
+  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
-  PRED_GAIN = 1.3, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
+  PRED_GAIN = 1.5, PRED_CURVE_GAIN = 0.8, PRED_CURVE_MAX_ANG = 0.4,
   PRED_RADIAL_KEEP = 0.12, PRED_MAX = 14.0, LEAD_SMOOTH_TAU = 0.07,
   PRED_CLOSE_NEAR = 4.0, PRED_CLOSE_FAR = 25.0, PRED_CLOSE_MIN_SCALE = 0.7,
   PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
-  PRED_INERTIA_TAU = 0.038, PRED_INERTIA_FAST_TAU = 0.028, PRED_INERTIA_FAST_VEL = 30.0,
+  PRED_INERTIA_TAU = 0.025, PRED_INERTIA_FAST_TAU = 0.018, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.07, FF_VEL_TAU_DOWN = 0.025,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 6.0, PRED_CONSISTENCY_MIN = 0.55,
   DIR_DOT = 0.55, DIR_PENALTY_T = 0.22, DIR_PENALTY = 0.45,
@@ -199,9 +199,13 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1400.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+  SPEED_HARD_CAP = 1800.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
 
-  DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.25, DIST_SPEED_MULT_FAR = 1.0,
+  DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.45, DIST_SPEED_MULT_FAR = 1.0,
+
+  FLICK_ENABLE = true, FLICK_THRESHOLD = 15.0, FLICK_GAIN = 1.8, FLICK_TAU = 0.08,
+  MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
+  MICRO_CORRECT_GAIN = 0.4, MICRO_CORRECT_TAU = 0.15,
 }
 
 local st = {
@@ -245,6 +249,8 @@ local st = {
   yankInit = false, yankX = 0, yankY = 0, yankT = 0, yankDetected = false,
   probeT = 0.3, probeI = 0, sensRead = false,
   lastKnownAimWorld = nil, lastKnownAimScreenX = 0, lastKnownAimScreenY = 0,
+  
+  flickVX = 0, flickVY = 0, microVX = 0, microVY = 0,
 }
 
 local function medianOf(arr)
@@ -744,7 +750,7 @@ local function computeAimWorld(char, dt)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
-  local t = clamp(s.zoneT + st.airTShift, 0.02, 0.45)
+  local t = clamp(s.zoneT + st.airTShift, 0.02, 0.50)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
@@ -782,6 +788,7 @@ local function resetPrediction()
   st.kinAx, st.kinAz, st.omega = 0, 0, 0
   st.amb = {active = false}; st.ambW = 0; st.ambCd = 0; st.ambPos = nil
   st.leadV = Vector3.zero
+  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
 end
 
 local function dropTarget()
@@ -794,6 +801,7 @@ local function dropTarget()
   st.jump = nil; st.pulse = nil; st.nudge = nil
   st.lostTimer = 0; st.lostTravel = 0
   st.lastKnownAimWorld = nil
+  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -822,6 +830,7 @@ local function acquireTarget(chosen, wasExisting)
   st.aimInit = false
   st.yankInit = false; st.yankDetected = false
   st.lastKnownAimWorld = nil
+  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -1467,6 +1476,36 @@ local function distanceScale()
   return lerp(C.DIST_SPEED_MULT_NEAR, C.DIST_SPEED_MULT_FAR, t)
 end
 
+local function updateFlickAndMicro(errX, errY, dt)
+  local eMag = vlen(errX, errY)
+  
+  -- Flick: corrección rápida cuando el error es grande
+  if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD then
+    local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 3, eMag)
+    local targetFlickVX = errX * C.FLICK_GAIN * flickStrength
+    local targetFlickVY = errY * C.FLICK_GAIN * flickStrength
+    st.flickVX = expDecay(st.flickVX, targetFlickVX, C.FLICK_TAU, dt)
+    st.flickVY = expDecay(st.flickVY, targetFlickVY, C.FLICK_TAU, dt)
+  else
+    st.flickVX = expDecay(st.flickVX, 0, C.FLICK_TAU * 2, dt)
+    st.flickVY = expDecay(st.flickVY, 0, C.FLICK_TAU * 2, dt)
+  end
+  
+  -- Micro-correction: corrección suave cuando el error es pequeño
+  if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
+    local microStrength = 1 - smoothstep(C.MICRO_CORRECT_MIN, C.MICRO_CORRECT_MAX, eMag)
+    local targetMicroVX = errX * C.MICRO_CORRECT_GAIN * microStrength
+    local targetMicroVY = errY * C.MICRO_CORRECT_GAIN * microStrength
+    st.microVX = expDecay(st.microVX, targetMicroVX, C.MICRO_CORRECT_TAU, dt)
+    st.microVY = expDecay(st.microVY, targetMicroVY, C.MICRO_CORRECT_TAU, dt)
+  else
+    st.microVX = expDecay(st.microVX, 0, C.MICRO_CORRECT_TAU * 2, dt)
+    st.microVY = expDecay(st.microVY, 0, C.MICRO_CORRECT_TAU * 2, dt)
+  end
+  
+  return st.flickVX + st.microVX, st.flickVY + st.microVY
+end
+
 local function solve(cursor, aimX, aimY, dt)
   local errX, errY = aimX - cursor.X, aimY - cursor.Y
   st.lastErrX, st.lastErrY = errX, errY
@@ -1695,6 +1734,11 @@ local function solve(cursor, aimX, aimY, dt)
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * engage
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
+  -- Aplicar flick y micro-correction
+  local flickX, flickY = updateFlickAndMicro(errX, errY, dt)
+  fx = fx + flickX * engage
+  fy = fy + flickY * engage
+
   if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving then
     local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
     fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65
@@ -1728,6 +1772,10 @@ local function trailStep(dt, tau)
   st.outX, st.outY = 0, 0
   st.pgS = expDecay(st.pgS, 0, 0.08, dt)
   st.fgS = expDecay(st.fgS, 0, 0.08, dt)
+  st.flickVX = expDecay(st.flickVX, 0, 0.1, dt)
+  st.flickVY = expDecay(st.flickVY, 0, 0.1, dt)
+  st.microVX = expDecay(st.microVX, 0, 0.1, dt)
+  st.microVY = expDecay(st.microVY, 0, 0.1, dt)
   local fx, fy = st.vx * st.dtS, st.vy * st.dtS
   local m = vlen(fx, fy)
   if m > C.RELEASE_MAX_PIXELS then local s = C.RELEASE_MAX_PIXELS / m; fx, fy = fx * s, fy * s end
@@ -1765,6 +1813,7 @@ local function releaseAll()
   st.amb = {active = false}; st.ambW = 0
   st.hist = {}; st.kinInit = false
   st.aimInit = false
+  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
 end
 
 local function beginHold()
