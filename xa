@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.5.0" }
+local MY = { dead = false, conns = {}, version = "6.6.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -109,25 +109,25 @@ local C = {
   TRANSP_BYPASS = 0.95,
   WB_SOFT = { Glass = true, ForceField = true },
   VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.12, VIS_HYST = 4,
-  HIDE_GRACE = 0.25, HIDE_KEEP_TIME = 1.2, HIDE_STOP_TAU = 0.07,
-  LOST_TRAIL_TAU = 0.25, LOST_TRAIL_END = 1.2, LOST_MAX_TRAVEL = 70.0,
-  RELEASE_MAX_PIXELS = 28,
+  HIDE_GRACE = 0.15, HIDE_KEEP_TIME = 0.8, HIDE_STOP_TAU = 0.07,
+  LOST_TRAIL_TAU = 0.15, LOST_TRAIL_END = 0.6, LOST_MAX_TRAVEL = 50.0,
+  RELEASE_MAX_PIXELS = 20,
 
-  SWITCH_MIN_INTERVAL = 0.3, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
-  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 6.0, KEEP_BONUS = 5.0, SCORE_DIST_W = 0.03,
+  SWITCH_MIN_INTERVAL = 0.4, SWITCH_DWELL = 0.15, SWITCH_STEER_SPEED = 180.0,
+  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 10.0, KEEP_BONUS = 8.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.05, SWITCH_PULL = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  TRACK_TAU = 0.028, TRACK_K_MAX = 58.0,
+  TRACK_TAU = 0.038, TRACK_K_MAX = 45.0,
   VTAU_FAR = 0.025, VTAU_NEAR = 0.04,
-  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 75000.0, TRACK_VMAX = 18000.0,
-  ALPHA_MAX = 0.78, PRED_COMP = 0.9, OUT_TAU = 0.010,
+  TRACK_LAG_COMP = 1.0, TRACK_ACCEL = 55000.0, TRACK_VMAX = 14000.0,
+  ALPHA_MAX = 0.65, PRED_COMP = 0.9, OUT_TAU = 0.012,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
   Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.6,
-  PG_ATTACK = 0.08, PG_RELEASE = 0.10,
+  PG_ATTACK = 0.06, PG_RELEASE = 0.10,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
@@ -138,7 +138,7 @@ local C = {
   CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.90,
   ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
-  REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.08, REST_ZONE = 0.85, REST_DELAY = 0.20,
+  REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.18, REST_ZONE = 0.85, REST_DELAY = 0.20,
 
   RT_SLOW = 0.12, RT_FAST = 0.05, RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.40, RT_JITTER = 0.12,
   JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
@@ -199,13 +199,15 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1800.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
+  SPEED_HARD_CAP = 1600.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0, TAU_LOST = 0.35,
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.45, DIST_SPEED_MULT_FAR = 1.0,
 
-  FLICK_ENABLE = true, FLICK_THRESHOLD = 15.0, FLICK_GAIN = 1.8, FLICK_TAU = 0.08,
+  FLICK_ENABLE = true, FLICK_THRESHOLD = 20.0, FLICK_GAIN = 1.4, FLICK_TAU = 0.10,
   MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
   MICRO_CORRECT_GAIN = 0.4, MICRO_CORRECT_TAU = 0.15,
+
+  STATE_CHANGE_DELAY = 0.12, STATE_CHANGE_TAU = 0.25,
 }
 
 local st = {
@@ -251,6 +253,9 @@ local st = {
   lastKnownAimWorld = nil, lastKnownAimScreenX = 0, lastKnownAimScreenY = 0,
   
   flickVX = 0, flickVY = 0, microVX = 0, microVY = 0,
+  
+  targetWasMoving = false, targetIsMoving = false, stateChangeTimer = 0,
+  lastTargetState = "unknown", stateChangeDelay = 0,
 }
 
 local function medianOf(arr)
@@ -789,6 +794,8 @@ local function resetPrediction()
   st.amb = {active = false}; st.ambW = 0; st.ambCd = 0; st.ambPos = nil
   st.leadV = Vector3.zero
   st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
+  st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
+  st.lastTargetState = "unknown"; st.stateChangeDelay = 0
 end
 
 local function dropTarget()
@@ -802,6 +809,8 @@ local function dropTarget()
   st.lostTimer = 0; st.lostTravel = 0
   st.lastKnownAimWorld = nil
   st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
+  st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
+  st.lastTargetState = "unknown"; st.stateChangeDelay = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -831,6 +840,8 @@ local function acquireTarget(chosen, wasExisting)
   st.yankInit = false; st.yankDetected = false
   st.lastKnownAimWorld = nil
   st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
+  st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
+  st.lastTargetState = "unknown"; st.stateChangeDelay = 0
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -1289,12 +1300,34 @@ local function updateAmbush(dt, rootPos, baseY, dist)
   st.ambW = expDecay(st.ambW, w, w > st.ambW and C.AMB_IN_TAU or C.AMB_OUT_TAU, dt)
 end
 
+local function updateTargetState(dt)
+  if not st.targetChar then return end
+  local root = st.targetChar:FindFirstChild("HumanoidRootPart")
+  if not root then return end
+  
+  local vel = root.AssemblyLinearVelocity
+  local speed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+  local currentState = speed > C.REST_VEL and "moving" or "idle"
+  
+  if currentState ~= st.lastTargetState and st.lastTargetState ~= "unknown" then
+    st.stateChangeDelay = C.STATE_CHANGE_DELAY
+  end
+  
+  st.lastTargetState = currentState
+  
+  if st.stateChangeDelay > 0 then
+    st.stateChangeDelay = st.stateChangeDelay - dt
+  end
+end
+
 local function computeAim(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
   local hum = char:FindFirstChildOfClass("Humanoid")
   st.targetAirborne = (hum and hum.FloorMaterial == Enum.Material.Air) or false
   st.airTShift = expDecay(st.airTShift, st.targetAirborne and C.AIR_AIM_T_SHIFT or 0, 0.12, dt)
+
+  updateTargetState(dt)
 
   local base = computeAimWorld(char, dt)
   if not base then return nil end
@@ -1305,14 +1338,6 @@ local function computeAim(char, dt)
     st.hiddenT = st.hiddenT + dt
     if st.hiddenT > C.HIDE_GRACE then
       st.aimVisible = false
-      if st.lastKnownAimWorld then
-        local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
-        if sp.Z > 0 then
-          st.aimWorld = st.lastKnownAimWorld
-          st.hidden = false
-          return st.lastKnownAimScreenX, st.lastKnownAimScreenY
-        end
-      end
       return nil
     end
   else
@@ -1356,9 +1381,6 @@ local function computeAim(char, dt)
     end
   end
   st.aimWorld = world
-  st.lastKnownAimWorld = world
-  st.lastKnownAimScreenX = sp.X
-  st.lastKnownAimScreenY = sp.Y
   st.hidden = false
   st.looseT = st.looseT + dt
   local loose = 0
@@ -1479,7 +1501,6 @@ end
 local function updateFlickAndMicro(errX, errY, dt)
   local eMag = vlen(errX, errY)
   
-  -- Flick: corrección rápida cuando el error es grande
   if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD then
     local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 3, eMag)
     local targetFlickVX = errX * C.FLICK_GAIN * flickStrength
@@ -1491,7 +1512,6 @@ local function updateFlickAndMicro(errX, errY, dt)
     st.flickVY = expDecay(st.flickVY, 0, C.FLICK_TAU * 2, dt)
   end
   
-  -- Micro-correction: corrección suave cuando el error es pequeño
   if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
     local microStrength = 1 - smoothstep(C.MICRO_CORRECT_MIN, C.MICRO_CORRECT_MAX, eMag)
     local targetMicroVX = errX * C.MICRO_CORRECT_GAIN * microStrength
@@ -1525,6 +1545,11 @@ local function solve(cursor, aimX, aimY, dt)
   local busy = st.userMoveInf > 0.35 or engage < 0.05
   local fovBusy = st.fovG > 0.25
   st.humanT = st.humanT + dt
+
+  local stateChangeMod = 1.0
+  if st.stateChangeDelay > 0 then
+    stateChangeMod = smoothstep(0, C.STATE_CHANGE_DELAY, st.stateChangeDelay)
+  end
 
   local restWant = (not busy) and tv < C.REST_VEL and zoneN < C.REST_ZONE and st.evState == "in" and st.ambW < 0.05
   if restWant then st.restT = st.restT + dt else st.restT = 0 end
@@ -1682,7 +1707,7 @@ local function solve(cursor, aimX, aimY, dt)
   local closeB = C.CLOSE_BOOST_AMT * (1 - smoothstep(C.CLOSE_BOOST_NEAR, C.CLOSE_BOOST_FAR, dist))
   local assistMul = 1 + C.ASSIST_MOVE_GAIN * ((st.assistT > 0) and 1 or 0)
   local distMul = distanceScale()
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod
   local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
@@ -1734,7 +1759,6 @@ local function solve(cursor, aimX, aimY, dt)
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * engage
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
-  -- Aplicar flick y micro-correction
   local flickX, flickY = updateFlickAndMicro(errX, errY, dt)
   fx = fx + flickX * engage
   fy = fy + flickY * engage
@@ -1805,7 +1829,7 @@ end
 local function releaseAll()
   st.antiX, st.antiY = 0, 0
   st.userMomX, st.userMomY = 0, 0
-  st.vx = st.vx * 0.6; st.vy = st.vy * 0.6
+  st.vx = st.vx * 0.4; st.vy = st.vy * 0.4
   st.outX, st.outY = 0, 0
   st.pgS = 0; st.fgS = 0; st.boost = 0; st.rest = 0; st.restT = 0; st.wasRest = false
   st.evState = "in"; st.jump = nil; st.pulse = nil; st.nudge = nil; st.nudgePending = false
