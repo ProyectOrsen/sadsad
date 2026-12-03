@@ -23,9 +23,8 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead=false, conns={}, version="16.0.0" }
+local MY = { dead=false, conns={}, version="17.0.0" }
 _G.AA = MY
-_G.AA_Friends = _G.AA_Friends or {}
 
 local clock = os.clock
 local RNG   = Random.new()
@@ -52,7 +51,6 @@ local function decay(cur,tgt,tau,dt) return tgt+(cur-tgt)*math.exp(-dt/math.max(
 local function rr(a,b) return a+rnd()*(b-a) end
 local function mag2(x,y) return math.sqrt(x*x+y*y) end
 
--- RT humano: base 175ms, cola corta, despistes raros
 local function humanRT(scale)
   scale = scale or 1
   local u = rnd()
@@ -85,43 +83,6 @@ local function fbm(t,seed,oct)
   return s/n
 end
 
--- ==================== AMIGOS ====================
-local friendCache, friendPending = {}, {}
-local function isFriendChar(char)
-  if not char then return false end
-  local plr = Players:GetPlayerFromCharacter(char)
-  if not plr or plr==player then return false end
-  local m=_G.AA_Friends
-  if m and (m[plr.Name] or m[plr.DisplayName] or m[plr.UserId] or m[tostring(plr.UserId)]) then return true end
-  local c=friendCache[plr.UserId]
-  if c~=nil then return c end
-  if not friendPending[plr.UserId] then
-    friendPending[plr.UserId]=true
-    friendCache[plr.UserId]=false
-    task.spawn(function()
-      local ok,res=pcall(function() return player:IsFriendsWith(plr.UserId) end)
-      friendCache[plr.UserId]=(ok and res==true) or false
-      friendPending[plr.UserId]=nil
-    end)
-  end
-  return false
-end
-local function cacheFriend(plr)
-  if plr==player or friendCache[plr.UserId]~=nil then return end
-  friendPending[plr.UserId]=true
-  friendCache[plr.UserId]=false
-  task.spawn(function()
-    local ok,res=pcall(function() return player:IsFriendsWith(plr.UserId) end)
-    friendCache[plr.UserId]=(ok and res==true) or false
-    friendPending[plr.UserId]=nil
-  end)
-end
-task.spawn(function() for _,p in ipairs(Players:GetPlayers()) do cacheFriend(p) end end)
-table.insert(MY.conns, Players.PlayerAdded:Connect(cacheFriend))
-table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
-  friendCache[p.UserId]=nil; friendPending[p.UserId]=nil
-end))
-
 -- ==================== CONFIG ====================
 local C = {
   CLICK_L=true, CLICK_R=true, AUTO=false, TOGGLE=Enum.KeyCode.X,
@@ -141,29 +102,23 @@ local C = {
   HIDE_GRACE=0.16, HIDE_KEEP=0.8, HIDE_STOP_TAU=0.09,
   LOST_TAU=0.13, LOST_END=0.42, LOST_TRAVEL=26, RELEASE_MAX=20,
 
-  -- switching
   SW_MIN_INT=0.04, SW_DWELL=0.008, SW_STEER_SPEED=180, STEER_TAU=0.32,
   SW_MARGIN=2.0, KEEP_BONUS=1.0, DIST_W=0.03, INTENT_BONUS=260,
   SW_DIST_RATIO=2.5, SW_DIST_SLACK=80, SW_RAMP=0.16, SW_K0=0.65,
   STICKY=0.7, YANK_PX=260, YANK_T=0.10,
   KEEP_OOF_DIST=60, KEEP_OOF_TIME=1.4,
 
-  -- ==========================================================
-  -- MOTOR DE IMPULSOS (reemplaza velocidad continua + curvas)
-  -- Cada impulso cubre un % del error, con perfil y gap propios.
-  -- ==========================================================
-  IMP_FRAC_MIN   = 0.34,   -- cubre 34-68% del error por impulso
-  IMP_FRAC_MAX   = 0.68,
-  IMP_DUR_MIN    = 0.020,  -- 20-52ms de duración
-  IMP_DUR_MAX    = 0.052,
-  IMP_GAP_MIN    = 0.006,  -- 6-26ms entre impulsos (la mano no es continua)
-  IMP_GAP_MAX    = 0.026,
-  IMP_SKEW       = 0.20,   -- desvío de dirección por impulso (no curva continua)
-  IMP_MAX_DISP   = 90.0,   -- px máx por impulso
+  -- MOTOR DE IMPULSOS
+  IMP_FRAC_MIN   = 0.36,
+  IMP_FRAC_MAX   = 0.70,
+  IMP_DUR_MIN    = 0.020,
+  IMP_DUR_MAX    = 0.050,
+  IMP_GAP_MIN    = 0.006,
+  IMP_GAP_MAX    = 0.024,
+  IMP_SKEW       = 0.12,      -- [FIX] reducido de 0.20 (menos curva rara)
+  IMP_MAX_DISP   = 90.0,
   IMP_MIN_DISP   = 0.30,
-  IMP_PROFILE_VAR= true,   -- perfiles variados
 
-  -- impulso grande cuando el error es grande
   FLICK_ERR      = 22.0,
   FLICK_FRAC_MIN = 0.62,
   FLICK_FRAC_MAX = 0.88,
@@ -173,24 +128,21 @@ local C = {
   FLICK_GAP_MAX  = 0.140,
   FLICK_CHANCE   = 0.80,
 
-  -- límite duro por frame (nunca pasarse)
   STEP_FRAC      = 0.86,
   STEP_MIN       = 0.30,
 
-  -- reaction gate
   RT_FIRST_SCALE = 1.00,
   RT_DIST_NEAR   = 70, RT_DIST_FAR=280, RT_DIST_MULT=1.28,
   RT_ALERT_V0    = 3,  RT_ALERT_V1=24, RT_ALERT_MULT=0.86,
   GATE_ATK_MIN   = 0.055, GATE_ATK_MAX=0.105,
   GATE_REL_MIN   = 0.045, GATE_REL_MAX=0.080,
   GATE_FLOOR     = 0.14,
-  -- re-armado por cambio de dirección del target (no por quieto/movimiento)
-  REARM_DIR_DOT  = 0.30,   -- dot menor a esto = cambió de rumbo
+  REARM_DIR_DOT  = 0.30,
   REARM_MIN_SPEED= 9.0,
   REARM_COOLDOWN = 0.42,
   REARM_RT_SCALE = 0.62,
 
-  -- predicción (moderada)
+  -- PREDICCIÓN (con lead vertical para saltos)
   PRED_V0=6.0, PRED_V1=12.0,
   PRED_T_BASE=0.075, PRED_T_DIST=0.00042, PRED_T_MAX=0.24,
   PRED_GAIN=0.68, PRED_MAX=9.0, LEAD_TAU=0.095,
@@ -199,22 +151,30 @@ local C = {
   PRED_CONSIST0=0.52, PRED_CONSIST1=0.76,
   PRED_CONF_MIN=0.62, PRED_CONF_TAU=0.20, PRED_VAR_MAX=5.0, PRED_CONSIST_MIN=0.62,
   PRED_RAMP=0.34,
+  -- [FIX] lead vertical para saltos (anticipa la parábola)
+  PRED_AIR_GAIN  = 0.85,   -- cuánto anticipa verticalmente
+  PRED_AIR_TAU   = 0.12,
+  PRED_AIR_MAX   = 4.5,
   KIN_A=0.55, KIN_B=0.21, KIN_MIN_MOVE=0.012, KIN_MAX_HOLD=0.12,
   TP_JUMP=20, TP_RESET=0.45, SAMPLE_MAX_JUMP=14, SAMPLE_MAX_VEL=90,
   SURFACE_MARGIN=1.5, SURFACE_VEL_MIN=6,
 
-  -- aim point vertical: libre, con ancla que EXPIRA
+  -- AIM POINT
   ZONE_T_MIN=0.02, ZONE_T_MAX=0.86,
-  ZONE_FREQ=0.36, ZONE_TAU=0.30,
+  ZONE_FREQ=0.34, ZONE_TAU=0.32,
   ZONE_FIRST_MIN=0.12, ZONE_NO_HEAD=0.35,
-  LAT_VARY=0.18,
+  LAT_VARY=0.16,
   BODY_PAD=0.10,
-  ANCHOR_GAP=6.0,          -- entra al ancla si estás pegado
+  ANCHOR_GAP=6.0,
   ANCHOR_EXIT_GAP=18.0,
-  ANCHOR_TTL=0.75,         -- [FIX] el ancla EXPIRA (antes era eterna)
+  ANCHOR_TTL=0.75,
   ANCHOR_LEAD_SCALE=0.55,
 
-  -- libertad del usuario
+  -- [FIX] detección de caídos
+  DOWN_STATE_DETECT = true,
+  DOWN_HEIGHT_THRESH = 2.2,   -- si head-root < esto, está caído
+  DOWN_CHECK_STATES = true,
+
   USER_MOVE_THRESH=1.8, USER_HOLD=0.48, USER_FORCE=0.20,
   USER_FREEZE_ZONE=true,
   USER_MOVE_VEL=135, USER_ALONG_RELIEF=0.9,
@@ -223,45 +183,37 @@ local C = {
   REL_SPEED=95, REL_ALONG=-0.25, REL_TIME=0.06,
   REENTRY_ARM=115, REENTRY_TRIG=48, REENTRY_MIN_ERR=4.0,
 
-  -- micro-ruido: SOLO cuando hay error, y es desplazamiento no velocidad
-  NOISE_ERR_ON   = 3.0,    -- por debajo: cero ruido
-  NOISE_ERR_FULL = 11.0,   -- ruido completo acá
-  TREMOR_PX      = 0.22,
-  DRIFT_PX       = 0.30,
+  NOISE_ERR_ON   = 3.0,
+  NOISE_ERR_FULL = 11.0,
+  TREMOR_PX      = 0.20,
+  DRIFT_PX       = 0.26,
 
-  -- reposo: no frena el cierre
   REST_VEL=3.0, REST_IN=0.45, REST_OUT=0.25, REST_ZONE=0.80, REST_DELAY=0.30,
   REST_IMP_MULT=0.86,
 
-  -- hesitación (pausa real, no scale continuo)
   HESIT_MIN_ERR=8.0,
   HESIT_GAP_MIN=0.50, HESIT_GAP_MAX=1.40,
   HESIT_DUR_MIN=0.030, HESIT_DUR_MAX=0.075,
 
-  -- freno por overshoot: suave y proporcional (no cap fijo)
   OVERSHOOT_DOT   = -0.20,
   OVERSHOOT_VEL   = 300,
-  OVERSHOOT_FRAC  = 0.62,   -- el impulso de vuelta cubre menos del error
-  OVERSHOOT_DECAY = 0.42,   -- mata inercia residual
+  OVERSHOOT_FRAC  = 0.62,
+  OVERSHOOT_DECAY = 0.42,
 
-  -- arranque al mantener click
   HOLD_DELAY_MIN=0.09, HOLD_DELAY_MAX=0.19,
   HOLD_RAMP_MIN=0.28, HOLD_RAMP_MAX=0.46,
   HOLD_FLOOR=0.13, HOLD_CURVE=1.5,
   BLOCK_AR_ON_START=true, BLOCK_CALIB_ON_START=true,
 
-  -- bias lateral del aim point (overshoot sutil, no rebote)
   BIAS_AMP=0.14, BIAS_Y_AMP=0.05, BIAS_TAU=0.46,
   BIAS_T_MIN=0.55, BIAS_T_MAX=1.25,
   BIAS_NEAR=0.62, BIAS_FAR=1.15, BIAS_SCL_NEAR=30, BIAS_SCL_FAR=200,
   BIAS_MOVE_REDUCE=0.68,
 
-  -- asimetría de ejes (sutil)
-  ASYM_X=0.94, ASYM_Y=1.06,
+  ASYM_X=0.95, ASYM_Y=1.05,
   Y_GAIN=0.94, DOWN_GAIN=0.92,
   UP_MIN=0.76, UP_T=0.35,
 
-  FRIEND_MULT=0.50,
   ENEMY_SPD_TAU=0.14, ENEMY_SPD_MIN=1.0, ENEMY_SPD_MAX=1.40, ENEMY_SPD_TH=8,
 
   SENS_FALLBACK=0.0036, SENS_TAU=0.20, CALIB_SCALE=0.6,
@@ -281,48 +233,37 @@ local st = {
   lastSwitch=0, lastValid=0, lastVis=0,
   pendChar=nil, pendT=0, steer=0, steerHold=0, relT=0, userRel=false,
 
-  -- predicción
   hist={}, kinInit=false, kx=0,ky=0,kz=0, kvx=0,kvy=0,kvz=0,
   kinT=0, kinLast=nil, kax=0,kaz=0,
   pvx=0,pvz=0,pvy=0, predInit=false,
   lastVel=0, predVar=0, consist=0.5, conf=1,
   lastDX=0,lastDZ=0, dirSet=false,
   tpIgnore=0, lastPos=nil, tpActive=0,
-  airborne=false, airShift=0, leadV=Vector3.zero,
+  airborne=false, airShift=0, airVy=0, leadV=Vector3.zero,
   lastRearm=0, lastMoveDirX=0, lastMoveDirZ=0, moveDirSet=false,
 
-  -- aim
   aimWorld=nil, aimX=0, aimY=0,
   errX=0, errY=0, prevErrX=0, prevErrY=0,
   hidden=false, hiddenT=0, wasHidden=false, visible=true, hideStart=0,
   lostT=0, lostTravel=0, hideTravel=0,
   zoneNoiseT=rnd()*100, looseT=rnd()*100,
+  isDowned=false,
 
-  -- motor de impulsos
-  impDX=0, impDY=0, impT=0, impDur=0, impPrev=0, impGap=0, impProfile=1,
-  impIsFlick=false,
+  impDX=0, impDY=0, impT=0, impDur=0, impGap=0, impProfile=1,
 
-  -- velocidad residual (para el brake y el trail)
-  velX=0, velY=0,
-  outX=0, outY=0, accumX=0, accumY=0,
+  velX=0, velY=0, outX=0, outY=0, accumX=0, accumY=0,
 
-  -- gate
   gateLvl=0, gateWait=0, gateAtk=0.075, gateRel=0.060,
 
-  -- usuario
   userInf=0, uvx=0,uvy=0, umx=0,umy=0, mouseSpd=0, mdx=0,mdy=0,
   userHold=0, assistT=0, assistK=0,
 
-  -- reposo / hesitación
   rest=0, restT=0, hesitT=0, hesitGap=rr(0.5,1.4),
 
-  -- bias
   biasX=0,biasY=0,biasTX=0,biasTY=0,biasT=0,
 
-  -- ancla
   anchorLocal=nil, anchorChar=nil, anchorT=0, nearGap=math.huge,
 
-  -- misc
   sens=1, kRadX=0.0036, kRadY=0.0036, sensX=4, sensY=4, latSm=2, sensRead=false,
   antiX=0,antiY=0, recoilX=0,recoilY=0,
   fovG=0, fovSettleT=0, lastFocal=nil, lastFov=nil,
@@ -336,7 +277,7 @@ local st = {
   humT=rnd()*100,
 }
 
--- ==================== SEPARADOR DE INPUT ====================
+-- ==================== SEPARADOR ====================
 local function median(a)
   local n=#a; if n==0 then return nil end
   local t={} for i=1,n do t[i]=a[i] end
@@ -755,6 +696,47 @@ local function alive(char)
   return char:FindFirstChild("HumanoidRootPart")~=nil
 end
 
+-- [FIX] detección de caído/ragdoll
+local DOWN_STATES = {
+  [Enum.HumanoidStateType.Ragdoll]=true,
+  [Enum.HumanoidStateType.Physics]=true,
+  [Enum.HumanoidStateType.FallingDown]=true,
+  [Enum.HumanoidStateType.PlatformStanding]=true,
+  [Enum.HumanoidStateType.Swimming]=false,
+}
+local function isDowned(char)
+  if not C.DOWN_STATE_DETECT then return false end
+  local hum=char:FindFirstChildOfClass("Humanoid")
+  if not hum then return false end
+  if C.DOWN_CHECK_STATES then
+    local state=hum:GetState()
+    if DOWN_STATES[state] then return true end
+  end
+  local root=char:FindFirstChild("HumanoidRootPart")
+  local head=char:FindFirstChild("Head")
+  if root and head then
+    local hDiff=math.abs(head.Position.Y-root.Position.Y)
+    if hDiff<C.DOWN_HEIGHT_THRESH then return true end
+  end
+  return false
+end
+
+-- [FIX] centro del cuerpo cuando está caído
+local function bodyCenter(char)
+  local parts=bodyParts(char)
+  if #parts==0 then return nil end
+  local sum=Vector3.zero
+  local n=0
+  for _,p in ipairs(parts) do
+    if p:IsA("BasePart") then
+      sum=sum+p.Position
+      n=n+1
+    end
+  end
+  if n==0 then return nil end
+  return sum/n
+end
+
 -- ==================== AIM POINT ====================
 local aimStates=setmetatable({},{__mode="k"})
 local function aimState(char)
@@ -847,19 +829,26 @@ end
 local function aimWorldPoint(char,dt,cursor)
   local root=char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
+
+  -- [FIX] caído: apunta al centro del cuerpo, no usa zoneT vertical
+  st.isDowned = isDowned(char)
+  if st.isDowned then
+    local center=bodyCenter(char)
+    if center then
+      return clampBody(char,center)
+    end
+  end
+
   local head=char:FindFirstChild("Head")
   local s=aimState(char)
   st.zoneNoiseT=st.zoneNoiseT+dt
 
   local topY=(head and head.Position.Y or root.Position.Y+2.0)+0.3
   local botY=root.Position.Y-2.5
-
-  -- wander vertical LIBRE (sube y baja por todo el cuerpo)
   local v=clamp(fbm(st.zoneNoiseT*C.ZONE_FREQ,400+s.seed,2)*2.2,-1,1)
   local tgt=lerp(C.ZONE_T_MIN,C.ZONE_T_MAX,v*0.5+0.5)
   if st.lockAge<C.ZONE_NO_HEAD then tgt=math.max(tgt,C.ZONE_FIRST_MIN) end
 
-  -- [FIX] ancla con TTL: expira y devuelve el control al wander
   if cursor then
     local r1,r2,r3,r4=bodyRect(char)
     local gap=math.huge
@@ -999,7 +988,6 @@ local function updatePred(dt)
   st.conf=decay(st.conf,math.max(C.PRED_CONF_MIN,cf),C.PRED_CONF_TAU,dt)
 end
 
--- [FIX] re-armado de RT por CAMBIO DE RUMBO real, no por quieto/movimiento
 local function checkRearm(dt)
   if not st.targetChar then return end
   local root=st.targetChar:FindFirstChild("HumanoidRootPart")
@@ -1062,7 +1050,22 @@ local function computeLead(dt,rootPos)
     if hit then lead=math.min(lead,math.max(0,hit-C.SURFACE_MARGIN)) end
   end
   if st.anchorLocal then lead=lead*C.ANCHOR_LEAD_SCALE end
-  return Vector3.new(vdx*lead,0,vdz*lead)
+
+  -- [FIX] lead vertical: anticipa la parábola del salto (subida Y bajada)
+  local py=0
+  if st.airborne and not st.isDowned then
+    local vy=st.pvy
+    if math.abs(vy)>1.5 then
+      py=clamp(vy*tau*C.PRED_AIR_GAIN, -C.PRED_AIR_MAX, C.PRED_AIR_MAX)
+      st.airVy=decay(st.airVy,py,C.PRED_AIR_TAU,dt)
+    else
+      st.airVy=decay(st.airVy,0,C.PRED_AIR_TAU,dt)
+    end
+  else
+    st.airVy=decay(st.airVy,0,C.PRED_AIR_TAU,dt)
+  end
+
+  return Vector3.new(vdx*lead, st.airVy, vdz*lead)
 end
 
 local function updateBias(dt)
@@ -1093,7 +1096,11 @@ local function computeAim(char,dt,cursor)
   end
   local hum=char:FindFirstChildOfClass("Humanoid")
   st.airborne=(hum and hum.FloorMaterial==Enum.Material.Air) or false
-  st.airShift=decay(st.airShift,st.airborne and 0.10 or 0,0.14,dt)
+  if not st.isDowned then
+    st.airShift=decay(st.airShift,st.airborne and 0.10 or 0,0.14,dt)
+  else
+    st.airShift=0
+  end
 
   checkRearm(dt)
   updateBias(dt)
@@ -1257,8 +1264,7 @@ end
 
 local function resetMotion()
   st.impDX,st.impDY=0,0
-  st.impT,st.impDur,st.impPrev,st.impGap=0,0,0,0
-  st.impIsFlick=false
+  st.impT,st.impDur,st.impGap=0,0,0
   st.velX,st.velY=0,0
   st.outX,st.outY=0,0
   st.hesitT=0; st.hesitGap=rr(C.HESIT_GAP_MIN,C.HESIT_GAP_MAX)
@@ -1271,7 +1277,7 @@ local function resetPred()
   st.lastVel=0; st.predVar=0; st.conf=1
   st.dirSet=false; st.tpIgnore=0
   st.kax,st.kaz=0,0
-  st.leadV=Vector3.zero
+  st.leadV=Vector3.zero; st.airVy=0
   st.moveDirSet=false
   st.prevErrX,st.prevErrY=0,0
   st.biasX,st.biasY,st.biasTX,st.biasTY,st.biasT=0,0,0,0,0
@@ -1286,7 +1292,7 @@ local function dropTarget()
   st.lostT=0; st.lostTravel=0
   st.lastKnownWorld=nil
   st.outFovT=0; st.outFov=false
-  st.enemySpd=0
+  st.enemySpd=0; st.isDowned=false
   resetPred()
 end
 
@@ -1295,10 +1301,11 @@ local function acquire(chosen,wasExisting)
   st.worldD=chosen.wd
   resetPred()
   aimStates[chosen.char]=nil
-  st.airborne=false; st.airShift=0
+  st.airborne=false; st.airShift=0; st.airVy=0
   st.hidden=false; st.hiddenT=0; st.wasHidden=false; st.visible=true
   st.rest,st.restT=0,0
   st.errX,st.errY=0,0
+  st.isDowned=false
 
   local d=st.worldD or 0
   local rt=humanRT(lerp(1.0,C.RT_DIST_MULT,sstep(C.RT_DIST_NEAR,C.RT_DIST_FAR,d)))
@@ -1476,23 +1483,18 @@ local function updateAssist(dt)
 end
 
 -- ==================== MOTOR DE IMPULSOS ====================
--- perfil con integral normalizada: el desplazamiento total = impDX/impDY
 local function profile(p,kind)
   if kind==1 then
-    -- attack rápido, decay exponencial
     return (p<0.24) and (p/0.24)^0.6 or math.exp(-(p-0.24)/0.76*2.5)
   elseif kind==2 then
     return math.sin(math.pi*(p^0.70))^1.2
   elseif kind==3 then
-    -- escalón
     return (p<0.34) and (p/0.34)*0.88 or (0.88*(1-(p-0.34)/0.66*0.82))
   else
-    -- attack suave, corte
     return (p^1.5)*(1-sstep(0.70,1.0,p))
   end
 end
 
--- integral numérica cacheada por perfil (para normalizar)
 local profileInt={}
 do
   for k=1,4 do
@@ -1503,14 +1505,13 @@ do
   end
 end
 
-local function fireImpulse(errX,errY,eMag,gate,restMul,friendMul,overshot)
+local function fireImpulse(errX,errY,eMag,gate,restMul,overshot)
   if eMag<0.15 then return end
 
   local isFlick = (eMag>C.FLICK_ERR) and rnd()<C.FLICK_CHANCE and not overshot
   local frac,dur,gap
 
   if overshot then
-    -- [FIX] corrección proporcional al error, NO cap fijo
     frac = rr(C.IMP_FRAC_MIN,C.IMP_FRAC_MAX)*C.OVERSHOOT_FRAC
     dur  = rr(0.024,0.050)
     gap  = rr(0.010,0.030)
@@ -1524,35 +1525,32 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,friendMul,overshot)
     gap  = rr(C.IMP_GAP_MIN,C.IMP_GAP_MAX)
   end
 
-  frac = frac * gate * restMul * friendMul
+  frac = frac * gate * restMul
   frac = clamp(frac,0.04,0.92)
 
   local want = clamp(eMag*frac, C.IMP_MIN_DISP, C.IMP_MAX_DISP)
 
-  -- dirección: al error con desvío propio del impulso (no curva continua)
   local nx,ny=errX/eMag,errY/eMag
-  local sk=C.IMP_SKEW*(isFlick and 0.7 or 1.0)
+  -- [FIX] skew reducido: menos curva, más directo
+  local sk=C.IMP_SKEW*(isFlick and 0.6 or 1.0)
   local dx,dy=nx+rr(-sk,sk), ny+rr(-sk,sk)
   local dm=mag2(dx,dy)
   if dm>0.001 then dx,dy=dx/dm,dy/dm end
 
-  -- asimetría sutil por eje
   dx=dx*rr(C.ASYM_X,1.0)
   dy=dy*rr(C.ASYM_Y,1.0)
   if errY<0 then dy=dy*lerp(C.UP_MIN,1.0,sstep(0.06,C.UP_T,st.lockAge)) end
   dy=dy*C.Y_GAIN*(errY>0 and C.DOWN_GAIN or 1)
 
-  local kind = C.IMP_PROFILE_VAR and RNG:NextInteger(1,4) or 2
+  local kind = RNG:NextInteger(1,4)
   local norm = profileInt[kind] or 0.5
 
   st.impDX = dx*want/norm
   st.impDY = dy*want/norm
   st.impDur = dur
   st.impT = dur
-  st.impPrev = 0
   st.impGap = gap
   st.impProfile = kind
-  st.impIsFlick = isFlick
 end
 
 local function solve(cursor,aimX,aimY,dt)
@@ -1567,10 +1565,6 @@ local function solve(cursor,aimX,aimY,dt)
   local gate=stepGate(dt,allow)
   local startup=st.startup
 
-  local friendMul=1
-  if st.targetChar and isFriendChar(st.targetChar) then friendMul=C.FRIEND_MULT end
-
-  -- reposo
   local moving=st.lastVel>C.REST_VEL*1.5
   local restWant=(not moving) and st.lastVel<C.REST_VEL and st.enemySpd<C.REST_VEL
   if restWant then st.restT=st.restT+dt else st.restT=0 end
@@ -1578,10 +1572,8 @@ local function solve(cursor,aimX,aimY,dt)
   st.rest=decay(st.rest,rt,rt>st.rest and C.REST_IN or C.REST_OUT,dt)
   local restMul=lerp(1.0,C.REST_IMP_MULT,st.rest)
 
-  -- ruido gate: cero cuando estás encima
   local noiseGate=sstep(C.NOISE_ERR_ON,C.NOISE_ERR_FULL,eMag)
 
-  -- hesitación: pausa REAL (no escala continua)
   local hesitPause=false
   if eMag>C.HESIT_MIN_ERR and st.rest<0.5 then
     if st.hesitT>0 then
@@ -1596,7 +1588,6 @@ local function solve(cursor,aimX,aimY,dt)
     st.hesitT=0
   end
 
-  -- detecta overshoot: el error cruzó de lado con velocidad previa alta
   local prevMag=mag2(st.prevErrX,st.prevErrY)
   local dot=0
   if prevMag>2 and eMag>2 then dot=(errX*st.prevErrX+errY*st.prevErrY)/(eMag*prevMag) end
@@ -1605,19 +1596,16 @@ local function solve(cursor,aimX,aimY,dt)
   if overshot then
     st.velX=st.velX*C.OVERSHOOT_DECAY
     st.velY=st.velY*C.OVERSHOOT_DECAY
-    -- fuerza un impulso de corrección inmediato
     st.impT=0; st.impGap=0
   end
   st.prevErrX,st.prevErrY=errX,errY
   st.errX,st.errY=errX,errY
 
-  -- libertad del usuario
   local userMul=1
   if st.userHold>0 then
     userMul=lerp(C.USER_FORCE,1.0,1-clamp(st.userHold/C.USER_HOLD,0,1))
   end
 
-  -- ============ generar / avanzar impulso ============
   local fx,fy=0,0
 
   if st.impT>0 then
@@ -1628,45 +1616,40 @@ local function solve(cursor,aimX,aimY,dt)
     local e1=profile(p,st.impProfile)
     fx=st.impDX*(e1-e0)
     fy=st.impDY*(e1-e0)
-    if st.impT<=0 then st.impGap=st.impGap end
   else
     st.impGap=st.impGap-dt
     if st.impGap<=0 and not hesitPause and gate>0.06 and startup>0.05 and eMag>0.15 then
-      fireImpulse(errX,errY,eMag,gate*userMul,restMul,friendMul,overshot)
+      fireImpulse(errX,errY,eMag,gate*userMul,restMul,overshot)
       if st.impT>0 then
         local p=clamp(1-st.impT/st.impDur,0,1)
         local e1=profile(p,st.impProfile)
         fx=st.impDX*e1
         fy=st.impDY*e1
-        st.impPrev=e1
       end
     end
   end
 
-  -- feed-forward chico del target (para que no se quede atrás)
   if st.aimWorld and st.tpIgnore<=0 and st.tpActive<0.3 and noiseGate>0.2 then
     local fvx,fvz=lateral(st.pvx,st.pvz)
     local p0=camera:WorldToViewportPoint(st.aimWorld)
-    local p1=camera:WorldToViewportPoint(st.aimWorld+Vector3.new(fvx,0,fvz)*0.05)
+    local p1=camera:WorldToViewportPoint(st.aimWorld+Vector3.new(fvx,st.airVy,fvz)*0.05)
     if p0.Z>0 and p1.Z>0 then
-      local ffs=0.42*st.conf*predCloseScale()*gate*noiseGate*startup*friendMul
+      local ffs=0.42*st.conf*predCloseScale()*gate*noiseGate*startup
       if st.anchorLocal then ffs=ffs*C.ANCHOR_LEAD_SCALE end
       fx=fx+((p1.X-p0.X)/0.05*ffs)*dt
       fy=fy+((p1.Y-p0.Y)/0.05*ffs)*dt
     end
   end
 
-  -- micro-ruido: desplazamiento chico, solo si hay error
   if noiseGate>0.01 then
-    local trAmp=C.TREMOR_PX*noiseGate*startup*friendMul
-    local drAmp=C.DRIFT_PX*noiseGate*startup*friendMul
+    local trAmp=C.TREMOR_PX*noiseGate*startup
+    local drAmp=C.DRIFT_PX*noiseGate*startup
     fx=fx+(math.sin(st.humT*11.3)*0.5+math.sin(st.humT*17.7)*0.28)*trAmp
     fy=fy+(math.sin(st.humT*9.7+1.3)*0.5+math.sin(st.humT*15.1+0.7)*0.28)*trAmp*0.85
     fx=fx+fbm(st.humT*0.9,880,2)*drAmp
     fy=fy+fbm(st.humT*0.75,881,2)*drAmp*0.8
   end
 
-  -- compensación de latencia del mouse
   local pmx,pmy=pendingMouse()
   fx=fx-pmx*st.sensX*0.18*gate
   fy=fy-pmy*st.sensY*0.18*gate
@@ -1676,7 +1659,6 @@ local function solve(cursor,aimX,aimY,dt)
     fx,fy=fx*s,fy*s
   end
 
-  -- límite duro: nunca pasarse del error
   local limit=eMag*C.STEP_FRAC+C.STEP_MIN
   limit=limit*lerp(0.40,1.0,startup)
   local fm=mag2(fx,fy)
@@ -1685,13 +1667,11 @@ local function solve(cursor,aimX,aimY,dt)
     fx,fy=fx*s,fy*s
   end
 
-  -- suavizado mínimo de salida (el perfil del impulso ya da la forma)
   local oa=1-math.exp(-dt/0.0035)
   st.outX=st.outX+(fx-st.outX)*oa
   st.outY=st.outY+(fy-st.outY)*oa
   fx,fy=st.outX,st.outY
 
-  -- velocidad estimada (para detectar overshoot y para el trail al soltar)
   st.velX=fx/math.max(dt,0.001)
   st.velY=fy/math.max(dt,0.001)
 
@@ -1740,9 +1720,9 @@ local function releaseAll()
   st.assistT,st.userInf=0,0
   st.hist={}; st.kinInit=false
   st.outFovT=0; st.outFov=false
-  st.enemySpd=0
-  st.prevErrX,st.prevErrY=0,0
+  st.enemySpd=0; st.prevErrX,st.prevErrY=0,0
   st.impT,st.impGap=0,0
+  st.isDowned=false
   clearAnchor()
 end
 
@@ -1903,4 +1883,4 @@ end
 
 table.insert(MY.conns,connB)
 table.insert(MY.conns,connE)
-MY.user=USER; MY.C=C; MY.st=st; MY.friendCache=friendCache
+MY.user=USER; MY.C=C; MY.st=st
