@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "11.0.0" }
+local MY = { dead = false, conns = {}, version = "12.0.0" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -44,6 +44,9 @@ local BODY_PART_NAMES = {
   LeftLowerLeg = true, RightLowerLeg = true, LeftFoot = true, RightFoot = true,
   ["Left Arm"] = true, ["Right Arm"] = true, ["Left Leg"] = true, ["Right Leg"] = true,
 }
+
+-- partes core para el rect en pantalla (barato)
+local CORE_PARTS = {"Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart"}
 
 local function rnd() return RNG:NextNumber() end
 local function clamp(v, lo, hi) if v < lo then return lo end if v > hi then return hi end return v end
@@ -150,20 +153,12 @@ table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
   friendPending[p.UserId] = nil
 end))
 
--- ============================================================
--- [NUEVO] WANDER: desvío ANGULAR en pasos irregulares
--- Rota la dirección del movimiento, NO le suma largo.
--- Cambia de rumbo cada 28-95ms con transición de 12-38ms.
--- ============================================================
 local Wander = {}
 do
   function Wander.new()
     return setmetatable({
-      nextT = 0,
-      angCur = 0, angTgt = 0,
-      magCur = 1, magTgt = 1,
-      tau = 0.02,
-      bias = 0, biasTgt = 0, biasT = 0,
+      nextT = 0, angCur = 0, angTgt = 0, magCur = 1, magTgt = 1,
+      tau = 0.02, bias = 0, biasTgt = 0, biasT = 0,
     }, {__index = Wander})
   end
   function Wander:step(dt, intensity, angAmp, magAmp)
@@ -209,9 +204,6 @@ do
   end
 end
 
--- ============================================================
--- SACCADE: ahora con techo duro y fracción reducida
--- ============================================================
 local Saccade = {}
 do
   function Saccade.new()
@@ -233,7 +225,6 @@ do
     local dirY = ny + rRange(-0.40, 0.40) * 0.6
     local dm = vlen(dirX, dirY)
     if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
-    -- el pico NUNCA supera maxMag (que viene del presupuesto)
     local mag = math.min(eMag * rRange(0.16, 0.34), maxMag)
     self.asymX = rRange(0.82, 1.18)
     self.asymY = rRange(0.82, 1.18)
@@ -377,7 +368,6 @@ do
     local dirY = ny + rRange(-0.34, 0.34)
     local dm = vlen(dirX, dirY)
     if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
-    -- techo del presupuesto
     local mag = math.min(eMag * frac, (budget or eMag) * 0.85)
     self.pulseDX = dirX * mag * rRange(0.88, 1.12)
     self.pulseDY = dirY * mag * rRange(0.88, 1.12)
@@ -588,8 +578,8 @@ local C = {
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
   SPEED_HARD_CAP = 2000.0,
-  ERRCAP = 0.80,              -- antes 1.8 (permitía 1.8x el error)
-  ERRCAP_MIN = 2.0,           -- antes 8.0
+  ERRCAP = 0.80,
+  ERRCAP_MIN = 2.0,
   TAU_LOST = 0.35,
 
   DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.50, DIST_SPEED_MULT_FAR = 1.0,
@@ -648,31 +638,25 @@ local C = {
   AIM_BIAS_SCL_FAR  = 200.0,
   AIM_BIAS_MOVE_REDUCE = 0.60,
 
-  -- ==========================================================
-  -- [NUEVO] PRESUPUESTO DE MOVIMIENTO (anti-overshoot estructural)
-  -- El vector TOTAL del frame nunca puede exceder esto.
-  -- ==========================================================
   BUDGET_ENABLE     = true,
-  BUDGET_FRAC       = 0.58,   -- máx 58% del error restante por frame
-  BUDGET_MIN_PX     = 0.7,    -- piso para errores chicos
-  BUDGET_NEAR_FRAC  = 0.46,   -- de cerca, más conservador
-  BUDGET_SETTLE_PX  = 7.0,    -- debajo de esto entra modo asentado
-  BUDGET_SETTLE_FRAC= 0.30,   -- ya encima: máximo 30% del error
-  BUDGET_FAR_FRAC   = 0.66,   -- de lejos puede ser un poco más agresivo
+  BUDGET_FRAC       = 0.58,
+  BUDGET_MIN_PX     = 0.7,
+  BUDGET_NEAR_FRAC  = 0.46,
+  BUDGET_SETTLE_PX  = 7.0,
+  BUDGET_SETTLE_FRAC= 0.30,
+  BUDGET_FAR_FRAC   = 0.66,
   BUDGET_NEAR_DIST  = 25.0,
   BUDGET_FAR_DIST   = 180.0,
-  BUDGET_HEADROOM   = 0.92,   -- margen extra de seguridad
+  BUDGET_HEADROOM   = 0.92,
 
-  -- [NUEVO] SHAPING: rotar en vez de sumar
   SHAPE_ENABLE      = true,
-  SHAPE_ANGLE_AMP   = 0.26,   -- radianes máx de desvío (~15°)
-  SHAPE_MAG_AMP     = 0.20,   -- variación de magnitud (dentro del budget)
-  SHAPE_NEAR_AMP    = 0.55,   -- de cerca menos desvío
+  SHAPE_ANGLE_AMP   = 0.26,
+  SHAPE_MAG_AMP     = 0.20,
+  SHAPE_NEAR_AMP    = 0.55,
   SHAPE_FAR_AMP     = 1.25,
-  SHAPE_SETTLE_AMP  = 0.35,   -- ya encima, casi sin desvío
-  SHAPE_MOVE_REDUCE = 0.60,   -- target rápido = menos desvío
+  SHAPE_SETTLE_AMP  = 0.35,
+  SHAPE_MOVE_REDUCE = 0.60,
 
-  -- tremor (bajado, ahora vive dentro del budget)
   TREMOR_AMP_PX     = 0.34,
   TREMOR_NEAR_MULT  = 0.50,
   TREMOR_FAR_MULT   = 1.30,
@@ -680,7 +664,7 @@ local C = {
 
   SACC_ENABLE       = true,
   SACC_MIN_ERR      = 3.0,
-  SACC_BUDGET_SHARE = 0.42,   -- la saccade usa máx 42% del budget
+  SACC_BUDGET_SHARE = 0.42,
   SACC_REST_REDUCE  = 0.40,
 
   HESIT_ENABLE      = true,
@@ -690,7 +674,22 @@ local C = {
   ASYM_APPLY_TAUS   = true,
   ASYM_APPLY_DELAYS = true,
 
-  LEGACY_ARC_MULT   = 0.0,    -- el arco perpendicular perfecto: eliminado
+  LEGACY_ARC_MULT   = 0.0,
+
+  -- ==========================================================
+  -- [NUEVO] NEAR-BODY ANCHOR
+  -- Si la mira ya está pegada al cuerpo, el aim point pasa a ser
+  -- el punto donde YA estás, anclado al cuerpo. No salta al torso.
+  -- ==========================================================
+  NEAR_BODY_ENABLE      = true,
+  NEAR_BODY_ENTER_GAP   = 14.0,   -- px al rect del cuerpo para entrar
+  NEAR_BODY_EXIT_GAP    = 26.0,   -- histéresis para salir
+  NEAR_BODY_FREEZE_ZONE = true,   -- congela el wander vertical
+  NEAR_BODY_LEAD_SCALE  = 0.30,   -- reduce el lead (si no te tira al centro)
+  NEAR_BODY_BIAS_OFF    = true,   -- sin bias lateral mientras estás pegado
+  NEAR_BODY_SHAPE_SCALE = 0.35,   -- menos desvío angular
+  NEAR_BODY_LOOSE_OFF   = true,   -- sin jitter de aim point
+  NEAR_BODY_ANCHOR_PAD  = 0.06,   -- margen dentro del cuerpo
 }
 
 local st = {
@@ -753,8 +752,13 @@ local st = {
 
   wander = nil, tremorX = nil, tremorY = nil,
   sacc = nil, hesit = nil, asym = nil, reentry = nil,
-  humanT2 = 0, approachProgress = 0,
-  lastBudget = 0,
+  humanT2 = 0, approachProgress = 0, lastBudget = 0,
+
+  -- [NUEVO] near-body anchor
+  nearMode = false,
+  nearAnchorLocal = nil,
+  nearGap = math.huge,
+  nearAnchorChar = nil,
 }
 
 st.wander  = Wander.new()
@@ -1271,7 +1275,70 @@ local function clampToBody(char, pos)
   return Vector3.new(rp.X + dx, y, rp.Z + dz)
 end
 
-local function computeAimWorld(char, dt)
+-- ============================================================
+-- [NUEVO] rect del cuerpo en pantalla + gap del cursor
+-- ============================================================
+local function bodyScreenRect(char)
+  local minX, minY = math.huge, math.huge
+  local maxX, maxY = -math.huge, -math.huge
+  local any = false
+  local camCF = camera.CFrame
+  local right, up = camCF.RightVector, camCF.UpVector
+  for _, name in ipairs(CORE_PARTS) do
+    local p = char:FindFirstChild(name)
+    if p and p:IsA("BasePart") then
+      local pos, sz = p.Position, p.Size
+      local rx = math.max(sz.X, sz.Z) * 0.5
+      local ry = sz.Y * 0.5
+      for _, sx in ipairs({-1, 1}) do
+        for _, sy in ipairs({-1, 1}) do
+          local wp = pos + right * (rx * sx) + up * (ry * sy)
+          local sp = camera:WorldToViewportPoint(wp)
+          if sp.Z > 0 then
+            any = true
+            if sp.X < minX then minX = sp.X end
+            if sp.X > maxX then maxX = sp.X end
+            if sp.Y < minY then minY = sp.Y end
+            if sp.Y > maxY then maxY = sp.Y end
+          end
+        end
+      end
+    end
+  end
+  if not any then return nil end
+  return minX, minY, maxX, maxY
+end
+
+local function cursorGapToRect(cx, cy, minX, minY, maxX, maxY)
+  local dx = math.max(minX - cx, 0, cx - maxX)
+  local dy = math.max(minY - cy, 0, cy - maxY)
+  return math.sqrt(dx * dx + dy * dy)
+end
+
+-- punto world bajo la mira (ray al cuerpo, o plano a la distancia del root)
+local nearRayParams = nil
+local function worldPointUnderCursor(cursor, char)
+  local ok, ray = pcall(function()
+    return camera:ViewportPointToRay(cursor.X, cursor.Y)
+  end)
+  if not ok or not ray then return nil end
+  if not nearRayParams then
+    nearRayParams = RaycastParams.new()
+    nearRayParams.FilterType = Enum.RaycastFilterType.Include
+    nearRayParams.IgnoreWater = true
+  end
+  nearRayParams.FilterDescendantsInstances = {char}
+  local hit = workspace:Raycast(ray.Origin, ray.Direction * 600, nearRayParams)
+  if hit then return hit.Position end
+  local root = char:FindFirstChild("HumanoidRootPart")
+  if root then
+    local d = (root.Position - camera.CFrame.Position).Magnitude
+    return ray.Origin + ray.Direction * d
+  end
+  return nil
+end
+
+local function computeAimWorld(char, dt, cursor)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
   local head = char:FindFirstChild("Head")
@@ -1282,6 +1349,57 @@ local function computeAimWorld(char, dt)
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
+
+  -- ==========================================================
+  -- NEAR-BODY: si ya estás pegado al cuerpo, anclar donde estás
+  -- ==========================================================
+  if C.NEAR_BODY_ENABLE and cursor then
+    local r1, r2, r3, r4 = bodyScreenRect(char)
+    local gap = math.huge
+    if r1 then
+      gap = cursorGapToRect(cursor.X, cursor.Y, r1, r2, r3, r4)
+    end
+    st.nearGap = gap
+
+    local userMoving = st.userHold > 0
+    if userMoving then
+      -- el usuario manda: soltar el ancla
+      st.nearMode = false
+      st.nearAnchorLocal = nil
+      st.nearAnchorChar = nil
+    else
+      if st.nearMode then
+        -- histéresis: salir solo si se aleja bastante
+        if gap > C.NEAR_BODY_EXIT_GAP or st.nearAnchorChar ~= char then
+          st.nearMode = false
+          st.nearAnchorLocal = nil
+          st.nearAnchorChar = nil
+        end
+      else
+        if gap <= C.NEAR_BODY_ENTER_GAP then
+          local wp = worldPointUnderCursor(cursor, char)
+          if wp then
+            local clamped = clampToBody(char, wp)
+            st.nearAnchorLocal = root.CFrame:PointToObjectSpace(clamped)
+            st.nearMode = true
+            st.nearAnchorChar = char
+          end
+        end
+      end
+    end
+
+    if st.nearMode and st.nearAnchorLocal then
+      -- el aim point se mueve CON el cuerpo: corrección lateral corta
+      if C.NEAR_BODY_FREEZE_ZONE then
+        -- congelar el wander vertical para que no tire al centro al salir
+        local anchoredWorld = root.CFrame:PointToWorldSpace(st.nearAnchorLocal)
+        local relY = clamp((topY - anchoredWorld.Y) / math.max(topY - botY, 0.01), 0, 0.9)
+        s.zoneT = relY
+      end
+      local anchored = root.CFrame:PointToWorldSpace(st.nearAnchorLocal)
+      return clampToBody(char, anchored)
+    end
+  end
 
   local freeze = C.USER_FREEZE_ZONE and (st.userHold > 0 or st.userYHold > 0)
   if not freeze then
@@ -1332,6 +1450,13 @@ local function reactDelay(first)
   return rt
 end
 
+local function clearNearAnchor()
+  st.nearMode = false
+  st.nearAnchorLocal = nil
+  st.nearAnchorChar = nil
+  st.nearGap = math.huge
+end
+
 local function resetPrediction()
   st.hist = {}; st.kinInit = false; st.lastHistPos = nil; st.lastHistTime = 0
   st.predInit = false; st.predVx, st.predVz, st.predVy = 0, 0, 0
@@ -1348,6 +1473,7 @@ local function resetPrediction()
   st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.wander:reset()
   st.approachProgress = 0
+  clearNearAnchor()
 end
 
 local function dropTarget()
@@ -1369,6 +1495,7 @@ local function dropTarget()
   st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.wander:reset()
   st.approachProgress = 0
+  clearNearAnchor()
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1869,11 +1996,16 @@ local function computeLead(dt, rootPos)
     local hit = Vis.wallDist(st.targetChar, rootPos, Vector3.new(vdx, 0, vdz) * (lead + C.SURFACE_MARGIN * 2 + 2))
     if hit then lead = math.min(lead, math.max(0, hit - C.SURFACE_MARGIN)) end
   end
+  -- [NUEVO] cerca del cuerpo: menos lead, si no te tira al centro
+  if st.nearMode then
+    lead = lead * C.NEAR_BODY_LEAD_SCALE
+    py = py * C.NEAR_BODY_LEAD_SCALE
+  end
   return Vector3.new(vdx * lead, py, vdz * lead), lead
 end
 
 local function updateAmbush(dt, rootPos, baseY, dist)
-  if not C.AMB_ENABLE then
+  if not C.AMB_ENABLE or st.nearMode then
     st.amb = {active = false}
     st.ambW = expDecay(st.ambW, 0, 0.1, dt)
     return
@@ -1992,7 +2124,7 @@ local function updateOvershootDetection(errX, errY, dt)
   return 1.0
 end
 
-local function computeAim(char, dt)
+local function computeAim(char, dt, cursor)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then
     if st.lastKnownAimWorld and st.targetOutOfFov then
@@ -2009,7 +2141,7 @@ local function computeAim(char, dt)
   updateEnemySpeed(dt)
   updateAimBias(dt)
 
-  local base = computeAimWorld(char, dt)
+  local base = computeAimWorld(char, dt, cursor)
   if not base then
     if st.lastKnownAimWorld and st.targetOutOfFov then
       local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
@@ -2032,7 +2164,8 @@ local function computeAim(char, dt)
     end
   else
     st.hiddenT = 0
-    if altPos and altPos ~= base then base = altPos end
+    -- cerca del cuerpo: no saltar a otra parte (altPos) porque te mueve al torso
+    if altPos and altPos ~= base and not st.nearMode then base = altPos end
   end
   st.aimVisible = vis
 
@@ -2042,7 +2175,7 @@ local function computeAim(char, dt)
   lead = st.leadV
   leadMag = math.sqrt(lead.X * lead.X + lead.Z * lead.Z)
   local worldT = base + lead
-  if leadMag > 0.3 and C.WALLCHECK then
+  if leadMag > 0.3 and C.WALLCHECK and not st.nearMode then
     if not Vis.point(char, "lead", worldT, true) then
       worldT = base + lead * 0.5
       if not Vis.point(char, "lead2", worldT, true) then worldT = base end
@@ -2055,7 +2188,10 @@ local function computeAim(char, dt)
     world = worldT:Lerp(Vector3.new(st.ambPos.X, base.Y, st.ambPos.Z), st.ambW)
   end
 
-  if C.AIM_BIAS_ENABLE and st.userHold <= 0 then
+  -- bias lateral: apagado si estás pegado al cuerpo
+  local biasOk = C.AIM_BIAS_ENABLE and st.userHold <= 0
+  if C.NEAR_BODY_BIAS_OFF and st.nearMode then biasOk = false end
+  if biasOk then
     local bs = aimBiasScale()
     world = world + camera.CFrame.RightVector * (st.aimBiasX * bs)
                   + camera.CFrame.UpVector    * (st.aimBiasY * bs)
@@ -2086,14 +2222,19 @@ local function computeAim(char, dt)
   st.lastKnownAimScreenX = sp.X
   st.lastKnownAimScreenY = sp.Y
   st.hidden = false
-  st.looseT = st.looseT + dt
-  local loose = 0
-  if st.targetWorldD > 1 then
-    local pxs = camera.ViewportSize.Y / (2 * st.targetWorldD * math.tan(math.rad(camera.FieldOfView) * 0.5))
-    loose = C.LOOSE_FRAC * clamp(2 * pxs, 3, 80)
+
+  -- jitter del aim point: apagado cerca del cuerpo
+  local lx, ly = 0, 0
+  if not (C.NEAR_BODY_LOOSE_OFF and st.nearMode) then
+    st.looseT = st.looseT + dt
+    local loose = 0
+    if st.targetWorldD > 1 then
+      local pxs = camera.ViewportSize.Y / (2 * st.targetWorldD * math.tan(math.rad(camera.FieldOfView) * 0.5))
+      loose = C.LOOSE_FRAC * clamp(2 * pxs, 3, 80)
+    end
+    lx = fbm1(st.looseT * C.LOOSE_FREQ, 720, 2) * loose
+    ly = fbm1(st.looseT * C.LOOSE_FREQ * 0.83, 721, 2) * loose * 0.7
   end
-  local lx = fbm1(st.looseT * C.LOOSE_FREQ, 720, 2) * loose
-  local ly = fbm1(st.looseT * C.LOOSE_FREQ * 0.83, 721, 2) * loose * 0.7
   st.aimScreenX, st.aimScreenY, st.aimInit = sp.X + lx, sp.Y + ly, true
   return st.aimScreenX, st.aimScreenY
 end
@@ -2209,32 +2350,22 @@ local function enemySpeedMult()
   return lerp(C.ENEMY_SPEED_MULT_MIN, C.ENEMY_SPEED_MULT_MAX, t)
 end
 
--- ============================================================
--- [NUEVO] PRESUPUESTO: cuánto puede moverse este frame como MÁXIMO
--- ============================================================
 local function computeBudget(eMag, startupMod)
   if not C.BUDGET_ENABLE then return math.huge end
   local d = st.targetWorldD or 60
-  -- lejos un poco más agresivo, de cerca más conservador
   local distT = smoothstep(C.BUDGET_NEAR_DIST, C.BUDGET_FAR_DIST, d)
   local frac = lerp(C.BUDGET_NEAR_FRAC, C.BUDGET_FAR_FRAC, distT)
   frac = lerp(frac, C.BUDGET_FRAC, 0.5)
-  -- ya encima del target: modo asentado, mucho más corto
   if eMag < C.BUDGET_SETTLE_PX then
     local settleT = 1 - clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1)
     frac = lerp(frac, C.BUDGET_SETTLE_FRAC, settleT)
   end
   local budget = eMag * frac * C.BUDGET_HEADROOM + C.BUDGET_MIN_PX
-  -- durante el arranque el techo también baja
   budget = budget * lerp(0.35, 1.0, startupMod)
   st.lastBudget = budget
   return budget
 end
 
--- ============================================================
--- [NUEVO] SHAPING: rota la dirección y ajusta magnitud DENTRO del techo
--- Ya no se suma ruido al vector (eso era lo que causaba el overshoot)
--- ============================================================
 local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
   local m = vlen(fx, fy)
   if m < 0.0005 then return 0, 0 end
@@ -2243,37 +2374,33 @@ local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
     local d = st.targetWorldD or 60
     local distT = smoothstep(20, 170, d)
     local amp = lerp(C.SHAPE_NEAR_AMP, C.SHAPE_FAR_AMP, distT)
-    -- ya encima: menos desvío
     if eMag < C.BUDGET_SETTLE_PX then
       amp = amp * lerp(C.SHAPE_SETTLE_AMP, 1.0, clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1))
     end
-    -- target rápido: menos desvío para no fallar
     local sp = st.enemySpeedSmooth or 0
     amp = amp * lerp(1.0, C.SHAPE_MOVE_REDUCE, smoothstep(10, 28, sp))
     amp = amp * startupMod
+    -- [NUEVO] pegado al cuerpo: casi sin desvío, corrección recta y corta
+    if st.nearMode then amp = amp * C.NEAR_BODY_SHAPE_SCALE end
 
     local ang, magMul = st.wander:step(dt, amp, C.SHAPE_ANGLE_AMP, C.SHAPE_MAG_AMP)
-    -- rotar (cambia el rumbo, NO el largo)
     local ca, sa = math.cos(ang), math.sin(ang)
     local rx = fx * ca - fy * sa
     local ry = fx * sa + fy * ca
-    -- variación de magnitud, pero siempre capeada
     local newMag = math.min(m * magMul, budget)
     fx, fy = rx / m * newMag, ry / m * newMag
-    m = newMag
   end
 
-  -- tremor: se suma pero después se recorta al techo
   local d2 = st.targetWorldD or 60
   local nearT = 1 - smoothstep(20, 160, d2)
   local sp2 = st.enemySpeedSmooth or 0
   local trAmp = C.TREMOR_AMP_PX * lerp(C.TREMOR_FAR_MULT, C.TREMOR_NEAR_MULT, nearT)
                 * lerp(1.0, C.TREMOR_MOVE_REDUCE, smoothstep(10, 28, sp2))
                 * startupMod * friendMod
+  if st.nearMode then trAmp = trAmp * 0.45 end
   fx = fx + st.tremorX:step(0) * trAmp
   fy = fy + st.tremorY:step(0) * trAmp * 0.85
 
-  -- recorte duro al presupuesto
   local fm = vlen(fx, fy)
   if fm > budget and fm > 0.0005 then
     local s = budget / fm
@@ -2347,8 +2474,6 @@ local function solve(cursor, aimX, aimY, dt)
   local moving = tv > C.REST_VEL * 1.5
 
   local startupMod = st.startupMod
-
-  -- presupuesto del frame
   local budget = computeBudget(eMag, startupMod)
 
   local reEngageMul, reIX, reIY = 1, 0, 0
@@ -2409,6 +2534,7 @@ local function solve(cursor, aimX, aimY, dt)
     if p0.Z > 0 and p1.Z > 0 then
       local fade = 1 - smoothstep(fadeS, fadeE, eMag)
       local ffs = C.FF_GAIN * C.FF_GAIN_SCALE * st.predConf * fade * (1 - st.ambW) * predCloseScale() ^ 0.3
+      if st.nearMode then ffs = ffs * C.NEAR_BODY_LEAD_SCALE end
       vffx = (p1.X - p0.X) / 0.05 * ffs
       vffy = (p1.Y - p0.Y) / 0.05 * ffs
     end
@@ -2438,7 +2564,7 @@ local function solve(cursor, aimX, aimY, dt)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
 
-  local canJump = startupMod > 0.80 and not reBusy
+  local canJump = startupMod > 0.80 and not reBusy and not st.nearMode
 
   if st.evState == "jump" and st.jump then
     if st.userMoveInf > 0.5 or not canJump then
@@ -2497,7 +2623,7 @@ local function solve(cursor, aimX, aimY, dt)
   st.prevRawE = rawE
 
   local pulseX, pulseY = 0, 0
-  if C.PULSE_ENABLE and startupMod > 0.85 and not reBusy then
+  if C.PULSE_ENABLE and startupMod > 0.85 and not reBusy and not st.nearMode then
     if st.pulse then
       pulseX, pulseY = stepImpulse(st.pulse, dt)
       if st.pulse.done then st.pulse = nil end
@@ -2519,11 +2645,10 @@ local function solve(cursor, aimX, aimY, dt)
   end
 
   local nvx, nvy = 0, 0
-  if C.NUDGE_ENABLE and not busy and not reBusy then
+  if C.NUDGE_ENABLE and not busy and not reBusy and not st.nearMode then
     nvx, nvy = updateNudge(dt, ffLatX, ffLatZ, vffx, vffy, busy)
   end
 
-  -- arco perpendicular perfecto: eliminado (LEGACY_ARC_MULT = 0)
   local sErrX, sErrY = errX, errY
   if C.LEGACY_ARC_MULT > 0 then
     local nx, ny = 0, 0
@@ -2568,13 +2693,19 @@ local function solve(cursor, aimX, aimY, dt)
     kxMul = kxMul * relief
   end
 
+  -- pegado al cuerpo: X e Y parejos, sin asíncronía rara
+  if st.nearMode then
+    yMul = math.max(yMul, 0.75)
+    yAsync = 1
+  end
+
   local kx = math.min(kScale * axisMulX * kxMul, kMax)
   local ky = math.min(kScale * axisMulY * yMul, kMax)
 
   local weight = 1 - smoothstep(0.6, 2.0, zoneN)
   local vtauBase = lerp(C.VTAU_FAR, C.VTAU_NEAR, weight)
   local vtauX, vtauY = vtauBase, vtauBase
-  if C.ASYM_ENABLE and C.ASYM_APPLY_TAUS then
+  if C.ASYM_ENABLE and C.ASYM_APPLY_TAUS and not st.nearMode then
     vtauX = vtauBase * st.asym.xTauMul
     vtauY = vtauBase * st.asym.yTauMul
   end
@@ -2617,13 +2748,9 @@ local function solve(cursor, aimX, aimY, dt)
     st.vy = st.vy * math.exp(-dt / 0.045)
   end
 
-  -- ==========================================================
-  -- COMPOSICIÓN CON PRESUPUESTO
-  -- ==========================================================
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * engage
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
-  -- tracking primero: capeado a una porción del budget
   local trackShare = reBusy and 0.25 or 0.78
   local tm = vlen(fx, fy)
   local trackCap = budget * trackShare
@@ -2632,7 +2759,6 @@ local function solve(cursor, aimX, aimY, dt)
     fx, fy = fx * s, fy * s
   end
 
-  -- flick ocupa el resto
   local usedMag = vlen(fx, fy)
   local room = math.max(budget - usedMag, 0)
   local flickX, flickY = 0, 0
@@ -2645,8 +2771,8 @@ local function solve(cursor, aimX, aimY, dt)
   fx = fx + flickX * engage * friendMod
   fy = fy + flickY * engage * friendMod
 
-  -- saccade: SOLO si queda presupuesto
-  if C.SACC_ENABLE and not reBusy then
+  -- saccades: apagadas si ya estás pegado (si no te sacan del borde)
+  if C.SACC_ENABLE and not reBusy and not st.nearMode then
     usedMag = vlen(fx, fy)
     local saccRoom = math.max(budget - usedMag, 0) * C.SACC_BUDGET_SHARE
     local six, siy = st.sacc:step(dt)
@@ -2664,20 +2790,20 @@ local function solve(cursor, aimX, aimY, dt)
         st.sacc:fire(errX, errY, eMag, math.max(budget - vlen(fx, fy), 0))
       end
     end
+  elseif st.nearMode then
+    st.sacc:reset()
   end
 
-  -- SHAPING: rotación + variación de magnitud, todo dentro del techo
   if not reBusy then
     fx, fy = shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
     fx = fx * hesitScale
     fy = fy * hesitScale
   end
 
-  -- impulsos de re-entrada (ya vienen capeados)
   fx = fx + reIX * startupMod * friendMod
   fy = fy + reIY * startupMod * friendMod
 
-  if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving and not reBusy then
+  if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving and not reBusy and not st.nearMode then
     local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
     fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65 * friendMod * startupMod
     fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms * friendMod * startupMod
@@ -2688,12 +2814,10 @@ local function solve(cursor, aimX, aimY, dt)
     fx, fy = fx * s, fy * s
   end
 
-  -- cap legacy (ahora mucho más bajo)
   local cap = eMag * C.ERRCAP + C.ERRCAP_MIN
   fx = clamp(fx, -cap, cap)
   fy = clamp(fy, -cap, cap)
 
-  -- TECHO DURO FINAL: nunca más que el presupuesto
   local hardCap = math.min(budget, C.SPEED_HARD_CAP * friendMod * lerp(C.HOLD_VEL_CAP_MIN, 1.0, startupMod))
   local fm = vlen(fx, fy)
   if fm > hardCap and fm > 0.0005 then
@@ -2708,7 +2832,6 @@ local function solve(cursor, aimX, aimY, dt)
     st.outX = st.outX + (fx - st.outX) * oa
     st.outY = st.outY + (fy - st.outY) * oa
     fx, fy = st.outX, st.outY
-    -- el suavizado también puede inflar: re-capear
     local om = vlen(fx, fy)
     if om > hardCap and om > 0.0005 then
       local s = hardCap / om
@@ -2717,7 +2840,7 @@ local function solve(cursor, aimX, aimY, dt)
     end
   end
 
-  if C.ASYM_ENABLE and C.ASYM_APPLY_DELAYS and not reBusy then
+  if C.ASYM_ENABLE and C.ASYM_APPLY_DELAYS and not reBusy and not st.nearMode then
     st.asym:push(fx, fy)
     fx, fy = st.asym:pop()
   end
@@ -2782,6 +2905,7 @@ local function releaseAll()
   st.enemySpeedSmooth = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
   st.sacc:reset(); st.reentry:reset(); st.wander:reset()
+  clearNearAnchor()
 end
 
 local function beginHold()
@@ -2805,6 +2929,7 @@ local function beginHold()
   st.boost = 0
   st.approachProgress = 0
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.wander:reset()
+  clearNearAnchor()
 end
 
 local function endHold()
@@ -2930,12 +3055,13 @@ local function step(dt)
     if js > C.TP_JUMP_STUDS or js / math.max(dt, 0.001) > 100 then
       st.tpActive = 1.0
       st.tpIgnore = math.max(st.tpIgnore, C.TP_RESET_T)
+      clearNearAnchor()
     end
   end
   st.lastTargetPos = curPos
   st.tpActive = expDecay(st.tpActive, 0, 0.35, dt)
 
-  local ax, ay = computeAim(st.targetChar, dt)
+  local ax, ay = computeAim(st.targetChar, dt, cursor)
   if not ax then
     coastBlocked(dt)
     return
