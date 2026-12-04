@@ -23,7 +23,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead=false, conns={}, version="19.0.0" }
+local MY = { dead=false, conns={}, version="21.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -106,73 +106,76 @@ local C = {
   STICKY=0.7, YANK_PX=260, YANK_T=0.10,
   KEEP_OOF_DIST=60, KEEP_OOF_TIME=1.4,
 
-  -- [FIX] Motor de impulsos MÁS RÁPIDO manteniendo suavidad
-  IMP_FRAC_MIN   = 0.45,
-  IMP_FRAC_MAX   = 1.05,      -- antes 0.92
-  IMP_DUR_MIN    = 0.018,
-  IMP_DUR_MAX    = 0.048,
-  IMP_GAP_MIN    = 0.003,
-  IMP_GAP_MAX    = 0.012,     -- antes 0.016
-  IMP_SKEW       = 0.12,
-  IMP_MAX_DISP   = 110.0,     -- antes 95
+  -- [FIX] IMPULSOS MÁS FUERTES Y RÁPIDOS
+  IMP_FRAC_MIN   = 0.50,      -- antes 0.45
+  IMP_FRAC_MAX   = 1.20,      -- antes 0.95 (más fuerte)
+  IMP_DUR_MIN    = 0.015,     -- antes 0.018 (más rápido)
+  IMP_DUR_MAX    = 0.042,     -- antes 0.048
+  IMP_GAP_MIN    = 0.002,
+  IMP_GAP_MAX    = 0.005,     -- antes 0.012 (más impulsos/seg)
+  IMP_SKEW       = 0.14,
+  IMP_MAX_DISP   = 140.0,     -- antes 110 (más alcance)
   IMP_MIN_DISP   = 0.30,
 
-  FLICK_ERR      = 22.0,
-  FLICK_FRAC_MIN = 0.70,
-  FLICK_FRAC_MAX = 1.15,      -- antes 0.92
-  FLICK_DUR_MIN  = 0.045,
-  FLICK_DUR_MAX  = 0.090,
-  FLICK_GAP_MIN  = 0.050,
-  FLICK_GAP_MAX  = 0.130,
-  FLICK_CHANCE   = 0.82,
+  -- [FIX] FLICKS MÁS AGRESIVOS
+  FLICK_ERR      = 18.0,
+  FLICK_FRAC_MIN = 0.78,      -- antes 0.72
+  FLICK_FRAC_MAX = 1.35,      -- antes 1.15 (más fuerte)
+  FLICK_DUR_MIN  = 0.035,     -- antes 0.045 (más rápido)
+  FLICK_DUR_MAX  = 0.050,     -- antes 0.065
+  FLICK_GAP_MIN  = 0.040,
+  FLICK_GAP_MAX  = 0.100,
+  FLICK_CHANCE   = 0.88,      -- antes 0.85
 
-  STEP_FRAC      = 0.88,
+  STEP_FRAC      = 0.92,
   STEP_MIN       = 0.30,
 
   RT_FIRST_SCALE = 1.00,
   RT_DIST_NEAR   = 70, RT_DIST_FAR=280, RT_DIST_MULT=1.28,
   RT_ALERT_V0    = 3,  RT_ALERT_V1=24, RT_ALERT_MULT=0.86,
-  GATE_ATK_MIN   = 0.045, GATE_ATK_MAX=0.075,   -- antes 0.055/0.095
+  -- [FIX] GATE MÁS REACTIVO
+  GATE_ATK_MIN   = 0.040,     -- antes 0.045
+  GATE_ATK_MAX   = 0.055,     -- antes 0.075 (sube más rápido)
   GATE_REL_MIN   = 0.040, GATE_REL_MAX=0.075,
   GATE_FLOOR     = 0.14,
-  REARM_DIR_DOT  = 0.30,
-  REARM_MIN_SPEED= 9.0,
-  REARM_COOLDOWN = 0.42,
-  REARM_RT_SCALE = 0.62,
+  -- [FIX] DETECCIÓN DE CAMBIO DE DIRECCIÓN MÁS RÁPIDA
+  REARM_DIR_DOT  = 0.40,      -- antes 0.30 (más sensible)
+  REARM_MIN_SPEED= 8.0,       -- antes 9.0
+  REARM_COOLDOWN = 0.25,      -- antes 0.42 (reacciona más seguido)
+  REARM_RT_SCALE = 0.55,      -- antes 0.62 (RT más corto al cambiar)
 
-  -- [FIX] Predicción MÁS RÁPIDA para targets en movimiento
+  -- [FIX] PREDICCIÓN MÁS AGRESIVA PARA CAMBIOS
   PRED_V0=6.0, PRED_V1=12.0,
-  PRED_T_BASE=0.078, PRED_T_DIST=0.00045, PRED_T_MAX=0.26,
-  PRED_GAIN=0.80,               -- antes 0.72
-  PRED_MAX=9.5, LEAD_TAU=0.090,
-  PRED_CAP_NEAR=3.2, PRED_CAP_FAR=6.0, PRED_FAR_START=90, PRED_FAR_END=420,
-  PRED_CLOSE_NEAR=12, PRED_CLOSE_FAR=80, PRED_CLOSE_MIN=0.65,
+  PRED_T_BASE=0.082,          -- antes 0.078
+  PRED_T_DIST=0.00048,        -- antes 0.00045
+  PRED_T_MAX=0.28,            -- antes 0.26
+  PRED_GAIN=0.95,             -- antes 0.80 (más lead)
+  PRED_MAX=10.5,              -- antes 9.5
+  LEAD_TAU=0.085,             -- antes 0.090
+  PRED_CAP_NEAR=3.5,          -- antes 3.2
+  PRED_CAP_FAR=6.8,           -- antes 6.0
+  PRED_FAR_START=90, PRED_FAR_END=420,
+  PRED_CLOSE_NEAR=12, PRED_CLOSE_FAR=80, PRED_CLOSE_MIN=0.68,
   PRED_CONSIST0=0.52, PRED_CONSIST1=0.76,
   PRED_CONF_MIN=0.62, PRED_CONF_TAU=0.20, PRED_VAR_MAX=5.0, PRED_CONSIST_MIN=0.62,
-  PRED_RAMP=0.28,               -- antes 0.34
-  PRED_AIR_GAIN  = 1.25,        -- antes 1.10
+  PRED_RAMP=0.22,             -- antes 0.28 (responde más rápido)
+  PRED_AIR_GAIN  = 1.30,      -- antes 1.25
   PRED_AIR_TAU   = 0.10,
-  PRED_AIR_MAX   = 6.5,
+  PRED_AIR_MAX   = 7.0,       -- antes 6.5
   JUMP_DETECT_VY = 8.0,
-  JUMP_IMPULSE_MULT = 1.40,
+  JUMP_IMPULSE_MULT = 1.45,   -- antes 1.40
   KIN_A=0.55, KIN_B=0.21, KIN_MIN_MOVE=0.012, KIN_MAX_HOLD=0.12,
   TP_JUMP=20, TP_RESET=0.45, SAMPLE_MAX_JUMP=14, SAMPLE_MAX_VEL=90,
   SURFACE_MARGIN=1.5, SURFACE_VEL_MIN=6,
 
   ZONE_T_MIN=0.02, ZONE_T_MAX=0.86,
-  ZONE_FREQ=0.55,
-  ZONE_TAU=0.20,
+  ZONE_FREQ=0.55, ZONE_TAU=0.20,
   ZONE_FIRST_MIN=0.12, ZONE_NO_HEAD=0.35,
   LAT_VARY=0.16,
   BODY_PAD=0.10,
-  ANCHOR_GAP=6.0,
-  ANCHOR_EXIT_GAP=18.0,
-  ANCHOR_TTL=0.75,
-  ANCHOR_LEAD_SCALE=0.55,
+  ANCHOR_GAP=6.0, ANCHOR_EXIT_GAP=18.0, ANCHOR_TTL=0.75, ANCHOR_LEAD_SCALE=0.55,
 
-  DOWN_STATE_DETECT = true,
-  DOWN_HEIGHT_THRESH = 2.2,
-  DOWN_CHECK_STATES = true,
+  DOWN_STATE_DETECT = true, DOWN_HEIGHT_THRESH = 2.2, DOWN_CHECK_STATES = true,
 
   USER_MOVE_THRESH=1.8, USER_HOLD=0.48, USER_FORCE=0.20,
   USER_FREEZE_ZONE=true,
@@ -182,10 +185,8 @@ local C = {
   REL_SPEED=95, REL_ALONG=-0.25, REL_TIME=0.06,
   REENTRY_ARM=115, REENTRY_TRIG=48, REENTRY_MIN_ERR=4.0,
 
-  NOISE_ERR_ON   = 3.0,
-  NOISE_ERR_FULL = 11.0,
-  TREMOR_PX      = 0.20,
-  DRIFT_PX       = 0.26,
+  NOISE_ERR_ON   = 3.0, NOISE_ERR_FULL = 11.0,
+  TREMOR_PX      = 0.20, DRIFT_PX       = 0.26,
 
   REST_VEL=3.0, REST_IN=0.45, REST_OUT=0.25, REST_ZONE=0.80, REST_DELAY=0.30,
   REST_IMP_MULT=0.86,
@@ -194,10 +195,9 @@ local C = {
   HESIT_GAP_MIN=0.50, HESIT_GAP_MAX=1.40,
   HESIT_DUR_MIN=0.030, HESIT_DUR_MAX=0.075,
 
-  OVERSHOOT_DOT   = -0.20,
-  OVERSHOOT_VEL   = 300,
-  OVERSHOOT_FRAC  = 0.62,
-  OVERSHOOT_DECAY = 0.42,
+  OVERSHOOT_DOT   = -0.20, OVERSHOOT_VEL   = 300,
+  OVERSHOOT_FRAC  = 0.65,   -- antes 0.62
+  OVERSHOOT_DECAY = 0.45,   -- antes 0.42
 
   HOLD_DELAY_MIN=0.09, HOLD_DELAY_MAX=0.19,
   HOLD_RAMP_MIN=0.28, HOLD_RAMP_MAX=0.46,
@@ -213,12 +213,15 @@ local C = {
   Y_GAIN=0.94, DOWN_GAIN=0.92,
   UP_MIN=0.76, UP_T=0.35,
 
-  ENEMY_SPD_TAU=0.14, ENEMY_SPD_MIN=1.0, ENEMY_SPD_MAX=1.40, ENEMY_SPD_TH=8,
+  ENEMY_SPD_TAU=0.14, ENEMY_SPD_MIN=1.0, ENEMY_SPD_MAX=1.45, ENEMY_SPD_TH=8,
 
   SENS_FALLBACK=0.0036, SENS_TAU=0.20, CALIB_SCALE=0.6,
   ANTI_RECOIL=true, ANTI_X=0.5, ANTI_Y=0.85, ANTI_MAX=12, ANTI_DEAD=0.6,
   ANTI_TAU=0.02, ANTI_SPD0=80, ANTI_SPD1=320,
   FOV_SETTLE=0.35, FOV_RATE_THR=7, FOV_X_SCALE=0.88, FOV_Y_SCALE=0.70,
+  FOV_STARTUP_ONLY=true, FOV_STARTUP_WINDOW=0.65, FOV_STARTUP_PENALTY=0.55,
+  FOV_IMPULSE_BOOST=1.40, FOV_FLICK_CHANCE_BOOST=0.95,
+  FOV_OUT_TAU_FAST=0.0015, FOV_OUT_TAU_NORMAL=0.0035,
 
   SEP_ALPHA=0.08, SEP_DB_MIN=0.9, SEP_DB_REL=0.25,
   SEP_K_SAMPLES=24, SEP_K_MIN=2.0, SEP_PITCH_LIM=1.35,
@@ -823,9 +826,7 @@ local function aimWorldPoint(char,dt,cursor)
   st.isDowned = isDowned(char)
   if st.isDowned then
     local center=bodyCenter(char)
-    if center then
-      return clampBody(char,center)
-    end
+    if center then return clampBody(char,center) end
   end
 
   local head=char:FindFirstChild("Head")
@@ -1489,20 +1490,20 @@ do
   end
 end
 
-local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
+local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump,fovBoost)
   if eMag<0.15 then return end
 
   local isFlick = (eMag>C.FLICK_ERR) and rnd()<C.FLICK_CHANCE and not overshot
   local frac,dur,gap
 
   if isJump then
-    frac = rr(0.75, 1.00)
-    dur  = rr(0.022, 0.050)
-    gap  = rr(0.006, 0.018)
+    frac = rr(0.80, 1.05)
+    dur  = rr(0.020, 0.045)
+    gap  = rr(0.004, 0.015)
   elseif overshot then
     frac = rr(C.IMP_FRAC_MIN,C.IMP_FRAC_MAX)*C.OVERSHOOT_FRAC
-    dur  = rr(0.024,0.050)
-    gap  = rr(0.010,0.030)
+    dur  = rr(0.022, 0.048)
+    gap  = rr(0.008, 0.025)
   elseif isFlick then
     frac = rr(C.FLICK_FRAC_MIN,C.FLICK_FRAC_MAX)
     dur  = rr(C.FLICK_DUR_MIN,C.FLICK_DUR_MAX)
@@ -1513,6 +1514,12 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
     gap  = rr(C.IMP_GAP_MIN,C.IMP_GAP_MAX)
   end
 
+  if fovBoost then
+    dur = dur * 0.70
+    gap = gap * 0.62
+    frac = frac * 1.18
+  end
+
   frac = frac * gate * restMul
   frac = clamp(frac,0.04,0.98)
 
@@ -1521,11 +1528,9 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
   local nx,ny=errX/eMag,errY/eMag
   local sk=C.IMP_SKEW*(isFlick and 0.6 or 1.0)
   local dx,dy=nx+rr(-sk,sk), ny+rr(-sk,sk)
-  
-  if isJump then
-    dy = dy * C.JUMP_IMPULSE_MULT
-  end
-  
+
+  if isJump then dy = dy * C.JUMP_IMPULSE_MULT end
+
   local dm=mag2(dx,dy)
   if dm>0.001 then dx,dy=dx/dm,dy/dm end
 
@@ -1608,9 +1613,20 @@ local function solve(cursor,aimX,aimY,dt)
   if st.jumpDetected then
     st.jumpImpulseT = st.jumpImpulseT - dt
     isJump = st.jumpImpulseT > 0
-    if st.jumpImpulseT <= 0 then
-      st.jumpDetected = false
+    if st.jumpImpulseT <= 0 then st.jumpDetected = false end
+  end
+
+  local fovBoost = false
+  local fovStartupPenalty = 1.0
+  if C.FOV_STARTUP_ONLY then
+    if st.fovG > 0.1 and st.lockAge < C.FOV_STARTUP_WINDOW then
+      fovStartupPenalty = lerp(1.0, C.FOV_STARTUP_PENALTY, st.fovG)
     end
+    if st.fovG > 0.1 and st.lockAge >= C.FOV_STARTUP_WINDOW and st.target then
+      fovBoost = true
+    end
+  else
+    fovStartupPenalty = lerp(1.0, C.FOV_STARTUP_PENALTY, st.fovG)
   end
 
   local fx,fy=0,0
@@ -1625,8 +1641,9 @@ local function solve(cursor,aimX,aimY,dt)
     fy=st.impDY*(e1-e0)
   else
     st.impGap=st.impGap-dt
+    local flickChance = fovBoost and C.FOV_FLICK_CHANCE_BOOST or C.FLICK_CHANCE
     if st.impGap<=0 and not hesitPause and gate>0.06 and startup>0.05 and eMag>0.15 then
-      fireImpulse(errX,errY,eMag,gate*userMul,restMul,overshot,isJump)
+      fireImpulse(errX,errY,eMag,gate*userMul*fovStartupPenalty,restMul,overshot,isJump,fovBoost)
       if st.impT>0 then
         local p=clamp(1-st.impT/st.impDur,0,1)
         local e1=profile(p,st.impProfile)
@@ -1674,7 +1691,8 @@ local function solve(cursor,aimX,aimY,dt)
     fx,fy=fx*s,fy*s
   end
 
-  local oa=1-math.exp(-dt/0.0035)
+  local outTau = (fovBoost and st.fovG > 0.1) and C.FOV_OUT_TAU_FAST or C.FOV_OUT_TAU_NORMAL
+  local oa=1-math.exp(-dt/outTau)
   st.outX=st.outX+(fx-st.outX)*oa
   st.outY=st.outY+(fy-st.outY)*oa
   fx,fy=st.outX,st.outY
