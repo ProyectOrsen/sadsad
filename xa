@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "11.0.3" }
+local MY = { dead = false, conns = {}, version = "11.0.4" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -151,16 +151,13 @@ table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
 end))
 
 -- ============================================================
--- WANDER (legacy, ya no se llama desde shapeMovement)
+-- WANDER (legacy)
 -- ============================================================
 local Wander = {}
 do
   function Wander.new()
     return setmetatable({
-      nextT = 0,
-      angCur = 0, angTgt = 0,
-      magCur = 1, magTgt = 1,
-      tau = 0.02,
+      nextT = 0, angCur = 0, angTgt = 0, magCur = 1, magTgt = 1, tau = 0.02,
       bias = 0, biasTgt = 0, biasT = 0,
     }, {__index = Wander})
   end
@@ -207,9 +204,6 @@ do
   end
 end
 
--- ============================================================
--- SACCADE
--- ============================================================
 local Saccade = {}
 do
   function Saccade.new()
@@ -484,15 +478,34 @@ local C = {
   LOST_TRAIL_TAU = 0.13, LOST_TRAIL_END = 0.45, LOST_MAX_TRAVEL = 26.0,
   RELEASE_MAX_PIXELS = 18,
 
+  -- ==========================================================
+  -- [v11.0.4] PALO vs PARED REAL
+  -- Un poste tiene DOS dimensiones chicas (0.4 x 12 x 0.4).
+  -- Una pared tiene UNA chica y dos grandes (0.5 x 10 x 20).
+  -- ==========================================================
+  POLE_BYPASS_ENABLE   = true,
+  POLE_MAX_THICK       = 1.10,   -- las 2 dims menores deben ser <= esto
+  POLE_MAX_VOLUME      = 40.0,   -- techo de volumen (no atravesar vigas grandes)
+  POLE_LATERAL_PROBE   = true,   -- confirmar que hay hueco al lado
+  POLE_LATERAL_DIST    = 2.2,    -- studs del sondeo lateral
+  POLE_LATERAL_UP      = 1.6,    -- studs del sondeo hacia arriba
+  POLE_RAY_BUDGET      = 10,     -- sondeos laterales por frame
+  POLE_MAX_HITS        = 4,      -- palos consecutivos máx a atravesar
+  POLE_NAME_HINTS      = true,   -- pistas por nombre (meshes)
+  VIS_MAX_STEPS        = 10,
+
+  -- [v11.0.4] guard de pared para flick / reacción / pulse / saccade
+  FLICK_WALL_GUARD     = true,
+  FLICK_GUARD_HORIZON  = 0.16,   -- segundos que proyecta hacia adelante
+  FLICK_GUARD_BLOCK_T  = 0.22,
+  FLICK_GUARD_REENTRY  = 0.25,   -- escala de los pulsos de re-entry si está bloqueado
+
   SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.01, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 2.0, KEEP_BONUS = 1.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 250.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.03, SWITCH_PULL = 0.6,
   STICKY_GRACE = 0.8, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  -- ==========================================================
-  -- [v11.0.3] switch de target: exigir intención más clara
-  -- ==========================================================
   SWITCH_INTENT_MOUSE_MIN = 85.0,
   SWITCH_INTENT_MARGIN    = 1.15,
 
@@ -511,14 +524,10 @@ local C = {
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
-  -- [v11.0.3] anti-recoil independiente del aim-assist
   ANTI_RECOIL_ALWAYS_ON = true,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
 
-  -- ==========================================================
-  -- [v11.0.1] rango del punto de aim acotado al torso
-  -- ==========================================================
   ZONE_T_MIN        = 0.10,
   ZONE_T_MAX        = 0.48,
   ZONE_T_HARD_MAX   = 0.60,
@@ -589,9 +598,6 @@ local C = {
   SURFACE_MARGIN = 1.5, SURFACE_VEL_MIN = 6.0, AIR_LEAD_FALL = 0.05, AIR_Y_MAX = 2.6,
   TP_JUMP_STUDS = 20.0, TP_RESET_T = 0.45, PRED_SAMPLE_MAX_JUMP = 14.0, PRED_SAMPLE_MAX_VEL = 90.0,
 
-  -- ==========================================================
-  -- [v11.0.2] PREDICCIÓN: gate combinado (VEL_SOFT + DIR_SOFT = 1.0)
-  -- ==========================================================
   PRED_GATE_FLOOR     = 0.35,
   PRED_GATE_VEL_SOFT  = 0.55,
   PRED_GATE_DIR_SOFT  = 0.45,
@@ -649,9 +655,6 @@ local C = {
   OVERSHOOT_BRAKE = 0.50,
   OVERSHOOT_MIN_VEL = 70.0,
 
-  -- ==========================================================
-  -- [v11.0.3] startup más ágil (antes 0.58/0.92, curva 2.6, floor 0.06)
-  -- ==========================================================
   HOLD_DELAY_MIN   = 0.11,
   HOLD_DELAY_MAX   = 0.22,
   HOLD_RAMP_MIN    = 0.22,
@@ -660,8 +663,8 @@ local C = {
   HOLD_RAMP_CURVE  = 1.35,
   HOLD_VEL_CAP_MIN = 0.10,
   HOLD_ASSIST_START = 0.0,
-  BLOCK_ANTIRECOIL_ON_START = true,   -- legacy: ya no se consulta
-  BLOCK_CALIB_ON_START = true,        -- legacy: ya no se consulta
+  BLOCK_ANTIRECOIL_ON_START = true,
+  BLOCK_CALIB_ON_START = true,
 
   AIM_BIAS_ENABLE   = true,
   AIM_BIAS_AMP      = 0.18,
@@ -687,16 +690,13 @@ local C = {
   BUDGET_HEADROOM   = 0.92,
 
   SHAPE_ENABLE      = true,
-  SHAPE_ANGLE_AMP   = 0.26,   -- legacy
-  SHAPE_MAG_AMP     = 0.20,   -- legacy
-  SHAPE_NEAR_AMP    = 0.55,   -- legacy
-  SHAPE_FAR_AMP     = 1.25,   -- legacy
-  SHAPE_SETTLE_AMP  = 0.35,   -- legacy
-  SHAPE_MOVE_REDUCE = 0.60,   -- legacy
+  SHAPE_ANGLE_AMP   = 0.26,
+  SHAPE_MAG_AMP     = 0.20,
+  SHAPE_NEAR_AMP    = 0.55,
+  SHAPE_FAR_AMP     = 1.25,
+  SHAPE_SETTLE_AMP  = 0.35,
+  SHAPE_MOVE_REDUCE = 0.60,
 
-  -- ==========================================================
-  -- [v11.0.2] SHAPING aditivo en PX absolutos
-  -- ==========================================================
   STYLE_PX_NEAR       = 1.2,
   STYLE_PX_FAR        = 3.0,
   STYLE_VEC_SOFT_PX   = 18.0,
@@ -747,7 +747,6 @@ local st = {
   hidden = false, hiddenT = 0, wasHidden = false, aimVisible = true, hideStart = 0,
   looseT = rnd() * 100, humanT = rnd() * 100, arcBias = 0.5,
 
-  -- [v11.0.1]
   aimPointFrozen = false, aimPointReevalT = 0,
 
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
@@ -794,15 +793,10 @@ local st = {
   lastBudget = 0,
 }
 
--- ============================================================
--- [v11.0.2] STYLE (después de C por scoping de Lua)
--- ============================================================
 local Style = {}
 do
   function Style.new()
-    return setmetatable({
-      nextT = 0, angCur = 0, angTgt = 0, tau = 0.02,
-    }, {__index = Style})
+    return setmetatable({ nextT = 0, angCur = 0, angTgt = 0, tau = 0.02 }, {__index = Style})
   end
   function Style:step(dt, dx, dy, pxBudget)
     self.nextT = self.nextT - dt
@@ -818,9 +812,7 @@ do
     local offset = clamp(self.angCur * pxBudget, -pxBudget, pxBudget)
     return px * offset, py * offset
   end
-  function Style:reset()
-    self.angCur, self.angTgt, self.nextT = 0, 0, 0
-  end
+  function Style:reset() self.angCur, self.angTgt, self.nextT = 0, 0, 0 end
 end
 
 st.wander  = Wander.new()
@@ -1055,9 +1047,6 @@ local function pendingMouse()
   return px, py
 end
 
--- ============================================================
--- [v11.0.3] sendMouseRelative: anti-recoil a fuerza completa
--- ============================================================
 local function sendMouseRelative(px, py)
   local ax, ay = st.antiX, st.antiY
   local x = px / st.sensX * C.MOUSE_SCALE + ax
@@ -1073,9 +1062,6 @@ local function sendMouseRelative(px, py)
   end
 end
 
--- ============================================================
--- [v11.0.3] calibProbe: ya no depende de startupMod
--- ============================================================
 local function calibProbe(dt)
   if calibrated() then return end
   if st.reentry and st.reentry:busy() then return end
@@ -1124,15 +1110,66 @@ local function updateFov(dt)
   st.fovG = smoothstep(0, 1, clamp(st.fovSettleT / C.FOV_SETTLE_T, 0, 1))
 end
 
+-- ============================================================
+-- VIS  [v11.0.4] palo vs pared real
+-- ============================================================
 local Vis = {
   cache = setmetatable({}, {__mode = "k"}), budget = 0, rp = nil, rpWall = nil,
   charRef = nil, baseEx = {}, camPos = Vector3.zero,
+  frame = 0, poleBudget = 0, guardFrame = -1, guardOk = true,
 }
 
 local function isCharacterPart(inst)
   local m = inst:FindFirstAncestorOfClass("Model")
   if m and m:FindFirstChildOfClass("Humanoid") then return m end
   return nil
+end
+
+-- clasificador: dos dimensiones chicas => palo / reja / tubo
+local thinCache = setmetatable({}, {__mode = "k"})
+local POLE_WORDS = {
+  "pole", "post", "picket", "rail", "pipe", "lamp", "antenna",
+  "wire", "cable", "branch", "rod", "bar",
+}
+
+local function isThinPart(inst)
+  if not inst or not inst:IsA("BasePart") then return false end
+  local c = thinCache[inst]
+  if c ~= nil then return c end
+  local thin = false
+  local ok, s = pcall(function() return inst.Size end)
+  if ok and s then
+    local a, b, d = s.X, s.Y, s.Z
+    local mn = math.min(a, b, d)
+    local mx = math.max(a, b, d)
+    local md = a + b + d - mn - mx
+    local vol = a * b * d
+    if mn <= C.POLE_MAX_THICK and md <= C.POLE_MAX_THICK and vol <= C.POLE_MAX_VOLUME then
+      thin = true
+    end
+  end
+  if not thin and C.POLE_NAME_HINTS then
+    local nm = string.lower(inst.Name)
+    for _, w in ipairs(POLE_WORDS) do
+      if string.find(nm, w, 1, true) then
+        local ok2, s2 = pcall(function() return inst.Size end)
+        if ok2 and s2 then
+          local a, b, d = s2.X, s2.Y, s2.Z
+          local mn = math.min(a, b, d)
+          local mx = math.max(a, b, d)
+          local md = a + b + d - mn - mx
+          if mn <= C.POLE_MAX_THICK * 1.6 and md <= C.POLE_MAX_THICK * 2.0
+             and (a * b * d) <= C.POLE_MAX_VOLUME * 1.5 then
+            thin = true
+          end
+        end
+        break
+      end
+    end
+  end
+  if inst:IsA("TrussPart") then thin = true end
+  thinCache[inst] = thin
+  return thin
 end
 
 function Vis.params()
@@ -1152,7 +1189,36 @@ end
 
 function Vis.beginFrame()
   Vis.budget = C.VIS_RAY_BUDGET
+  Vis.poleBudget = C.POLE_RAY_BUDGET
+  Vis.frame = Vis.frame + 1
   Vis.camPos = camera.CFrame.Position
+end
+
+-- ¿hay hueco al lado del palo? (si sí, no es una pared de verdad)
+local function poleClear(origin, target, model, rp)
+  if not C.POLE_LATERAL_PROBE then return true end
+  if Vis.poleBudget <= 0 then return true end
+  Vis.poleBudget = Vis.poleBudget - 1
+  local dir = target - origin
+  local d = dir.Magnitude
+  if d < 0.2 then return true end
+  local u = dir / d
+  local side = u:Cross(Vector3.new(0, 1, 0))
+  if side.Magnitude < 0.05 then side = Vector3.new(1, 0, 0) else side = side.Unit end
+  local offs = C.POLE_LATERAL_DIST
+  for i = 1, 2 do
+    local sgn = (i == 1) and 1 or -1
+    local o = origin + side * (offs * sgn)
+    local res = workspace:Raycast(o, target - o, rp)
+    if not res then return true end
+    if model and res.Instance:IsDescendantOf(model) then return true end
+    if isThinPart(res.Instance) then return true end
+  end
+  local o2 = origin + Vector3.new(0, C.POLE_LATERAL_UP, 0)
+  local res2 = workspace:Raycast(o2, target - o2, rp)
+  if not res2 then return true end
+  if model and res2.Instance:IsDescendantOf(model) then return true end
+  return false
 end
 
 function Vis.line(origin, target, model)
@@ -1161,7 +1227,9 @@ function Vis.line(origin, target, model)
   local ex = nil
   local pos = origin
   local ok = false
-  for _ = 1, 8 do
+  local poleHits = 0
+  local steps = C.VIS_MAX_STEPS
+  for _ = 1, steps do
     local rem = target - pos
     local dist = rem.Magnitude
     if dist < 0.05 then ok = true break end
@@ -1179,6 +1247,13 @@ function Vis.line(origin, target, model)
       pos = res.Position
     elseif inst.Transparency >= C.TRANSP_BYPASS or C.WB_SOFT[inst.Material.Name] then
       pos = res.Position + (rem / dist) * 0.05
+    elseif C.POLE_BYPASS_ENABLE and poleHits < C.POLE_MAX_HITS
+           and isThinPart(inst) and poleClear(pos, target, model, rp) then
+      -- es un palo, no una pared: se ignora y se sigue
+      poleHits = poleHits + 1
+      if not ex then ex = {} for i = 1, #Vis.baseEx do ex[i] = Vis.baseEx[i] end end
+      table.insert(ex, inst)
+      rp.FilterDescendantsInstances = ex
     else
       ok = false
       break
@@ -1233,13 +1308,58 @@ function Vis.wallDist(char, origin, vec)
     pcall(function() rp.RespectCanCollide = true end)
     Vis.rpWall = rp
   end
+  local baseEx = {}
+  if char then baseEx[#baseEx + 1] = char end
+  if player.Character then baseEx[#baseEx + 1] = player.Character end
   local ex = {}
-  if char then ex[#ex + 1] = char end
-  if player.Character then ex[#ex + 1] = player.Character end
+  for i = 1, #baseEx do ex[i] = baseEx[i] end
   rp.FilterDescendantsInstances = ex
-  local res = workspace:Raycast(origin, vec, rp)
-  if res then return (res.Position - origin).Magnitude end
+  local total = vec.Magnitude
+  if total < 0.05 then rp.FilterDescendantsInstances = baseEx; return nil end
+  local u = vec / total
+  local pos = origin
+  local acc = 0
+  for _ = 1, 6 do
+    local rem = (origin + vec) - pos
+    if rem.Magnitude < 0.05 then break end
+    local res = workspace:Raycast(pos, rem, rp)
+    if not res then break end
+    local inst = res.Instance
+    local step = (res.Position - pos).Magnitude
+    if C.POLE_BYPASS_ENABLE and isThinPart(inst) then
+      acc = acc + step
+      ex[#ex + 1] = inst
+      rp.FilterDescendantsInstances = ex
+      pos = res.Position + u * 0.05
+      acc = acc + 0.05
+    else
+      local d = acc + step
+      rp.FilterDescendantsInstances = baseEx
+      return d
+    end
+  end
+  rp.FilterDescendantsInstances = baseEx
   return nil
+end
+
+-- ============================================================
+-- [v11.0.4] ¿el flick va a caer detrás de una pared REAL?
+-- Se cachea una vez por frame. Los palos NO bloquean.
+-- ============================================================
+local function flickLandOk()
+  if not C.FLICK_WALL_GUARD then return true end
+  if Vis.guardFrame == Vis.frame then return Vis.guardOk end
+  Vis.guardFrame = Vis.frame
+  Vis.guardOk = true
+  if not st.aimWorld or not st.targetChar then return true end
+  local T = C.FLICK_GUARD_HORIZON
+  local drift = Vector3.new(st.ffVx * T, st.predVy * T * 0.4, st.ffVz * T)
+  local w = st.aimWorld + drift
+  if Vis.line(Vis.camPos, w, st.targetChar) then return true end
+  local near = st.aimWorld + drift * 0.35
+  if Vis.line(Vis.camPos, near, st.targetChar) then return true end
+  Vis.guardOk = false
+  return false
 end
 
 local function findFolders(root, path, i)
@@ -1341,9 +1461,6 @@ local function clampToBody(char, pos)
   return Vector3.new(rp.X + dx, y, rp.Z + dz)
 end
 
--- ============================================================
--- [v11.0.1] computeAimWorld con deadzone de posición
--- ============================================================
 local function computeAimWorld(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
@@ -1357,7 +1474,6 @@ local function computeAimWorld(char, dt)
   if C.AIMPOINT_DEADZONE_ENABLE then
     local lastEMag = vlen(st.lastErrX or 0, st.lastErrY or 0)
     st.aimPointReevalT = (st.aimPointReevalT or 0) - dt
-
     if lastEMag <= C.AIMPOINT_DEADZONE_PX then
       st.aimPointFrozen = true
       if st.aimPointReevalT <= 0 then
@@ -1453,6 +1569,7 @@ local function resetPrediction()
   st.wander:reset(); st.style:reset()
   st.approachProgress = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
+  Vis.guardFrame = -1; Vis.guardOk = true
 end
 
 local function dropTarget()
@@ -1476,6 +1593,7 @@ local function dropTarget()
   st.wander:reset(); st.style:reset()
   st.approachProgress = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
+  Vis.guardFrame = -1; Vis.guardOk = true
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1730,7 +1848,6 @@ local function selectTarget(cursor, dt)
   end
 
   local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
-  -- [v11.0.3] umbral más alto + steerH más exigente
   local strongMouseIntent = (um > C.SWITCH_INTENT_MOUSE_MIN and steerH > 0.25) or st.userRelease
 
   local shouldSwitch = false
@@ -1741,7 +1858,6 @@ local function selectTarget(cursor, dt)
     for _, cd in ipairs(c) do
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
-    -- [v11.0.3] además exige que el candidato nuevo sea claramente mejor
     if strongMouseIntent and found and best.char ~= st.targetChar
        and (curScore == nil or (curScore - (best.score or 0)) > C.SWITCH_MARGIN * 0.3) then
       shouldSwitch = true
@@ -1955,9 +2071,6 @@ local function lateralizeVel(vx, vz)
   return vx - vr * rx * (1 - keep), vz - vr * rz * (1 - keep)
 end
 
--- ============================================================
--- [v11.0.2] computeLead con gate combinado
--- ============================================================
 local function computeLead(dt, rootPos)
   if st.tpIgnore > 0 then st.tpIgnore = st.tpIgnore - dt return Vector3.zero, 0 end
   local pvx, pvz = lateralizeVel(st.predVx, st.predVz)
@@ -2274,7 +2387,7 @@ local function updateNudge(dt, latX, latZ, vffx, vffy, busy)
       st.nudgePending = false
     elseif st.nudgeDelay <= 0 then
       local vm = vlen(vffx, vffy)
-      if vm > 5 then
+      if vm > 5 and flickLandOk() then
         local D = clamp(vm * C.NUDGE_T, C.NUDGE_MIN_PX, C.NUDGE_MAX_PX)
         st.nudge = newImpulse(vffx / vm * D, vffy / vm * D, C.NUDGE_DUR, C.NUDGE_DUR, 0)
       end
@@ -2348,9 +2461,6 @@ local function computeBudget(eMag, startupMod)
   return budget
 end
 
--- ============================================================
--- [v11.0.2] SHAPING aditivo
--- ============================================================
 local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
   local m = vlen(fx, fy)
   if m < 0.0005 then return 0, 0 end
@@ -2358,15 +2468,12 @@ local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
   if C.SHAPE_ENABLE then
     local pxAmt = lerp(C.STYLE_PX_NEAR, C.STYLE_PX_FAR,
                         clamp(m / math.max(C.STYLE_VEC_SOFT_PX, 1), 0, 1))
-
     if eMag < C.BUDGET_SETTLE_PX then
       pxAmt = pxAmt * lerp(C.STYLE_SETTLE_MULT, 1.0, clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1))
     end
-
     local sp = st.enemySpeedSmooth or 0
     pxAmt = pxAmt * lerp(1.0, C.STYLE_MOVE_REDUCE, smoothstep(10, 28, sp))
     pxAmt = pxAmt * startupMod
-
     local ox, oy = st.style:step(dt, fx, fy, pxAmt)
     fx = fx + ox
     fy = fy + oy
@@ -2454,7 +2561,6 @@ local function solve(cursor, aimX, aimY, dt)
   local moving = tv > C.REST_VEL * 1.5
 
   local startupMod = st.startupMod
-
   local budget = computeBudget(eMag, startupMod)
 
   local reEngageMul, reIX, reIY = 1, 0, 0
@@ -2462,6 +2568,12 @@ local function solve(cursor, aimX, aimY, dt)
     reEngageMul, reIX, reIY = st.reentry:step(dt, errX, errY, eMag, budget)
   end
   local reBusy = C.REENTRY_ENABLE and st.reentry:busy()
+
+  -- [v11.0.4] si el re-entry va a empujar contra una pared real, se recorta
+  if (reIX ~= 0 or reIY ~= 0) and not flickLandOk() then
+    reIX = reIX * C.FLICK_GUARD_REENTRY
+    reIY = reIY * C.FLICK_GUARD_REENTRY
+  end
 
   updateAssist(dt)
   local engage = st.assistK * (1 - st.userMoveInf) * startupMod * reEngageMul
@@ -2539,7 +2651,9 @@ local function solve(cursor, aimX, aimY, dt)
 
   if (busy or fovBusy) and st.evState ~= "jump" then st.evState = "in" end
 
-  if startEvent and st.evState == "in" and not busy and not fovBusy and not reBusy then
+  -- [v11.0.4] no entrar en reacción si el flick caería tras una pared real
+  if startEvent and st.evState == "in" and not busy and not fovBusy and not reBusy
+     and flickLandOk() then
     st.evState = "wait"; st.evTimer = reactDelay(false)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
@@ -2576,12 +2690,14 @@ local function solve(cursor, aimX, aimY, dt)
       st.evTimer = st.evTimer - dt
       if st.evTimer <= 0 then
         if canJump and eMag > C.JUMP_MIN_PX and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 then
-          if jumpWallOk() then
+          -- [v11.0.4] guard de pared real antes de comprometer el flick
+          if jumpWallOk() and flickLandOk() then
             if startJump(errX, errY, vffx, vffy, axisMulX, axisMulY) then
               st.evState = "jump"
             else st.evState = "in" end
           else
-            st.evState = "in"; st.jumpBlockT = C.WALL_BLOCK_T
+            st.evState = "in"
+            st.jumpBlockT = math.max(C.WALL_BLOCK_T, C.FLICK_GUARD_BLOCK_T)
           end
         else
           st.evState = "in"
@@ -2589,7 +2705,7 @@ local function solve(cursor, aimX, aimY, dt)
       end
     end
   elseif st.evState == "in" and canJump and zoneN > C.ZONE_JUMP and eMag > C.JUMP_MIN_PX
-         and st.jumpBlockT <= 0 and not fovBusy and not busy then
+         and st.jumpBlockT <= 0 and not fovBusy and not busy and flickLandOk() then
     st.evState = "wait"; st.evTimer = reactDelay(st.lockAge < 0.8)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
@@ -2612,7 +2728,8 @@ local function solve(cursor, aimX, aimY, dt)
       if st.pulseTimer <= 0 then
         st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX)
         if st.evState == "in" and st.rest < 0.3 and engage > 0.4 and st.userMoveInf < 0.05 and st.fovG < 0.25
-           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 5 then
+           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 5
+           and flickLandOk() then
           local pmx, pmy = pendingMouse()
           local lx, ly = errX - pmx * st.sensX, errY - pmy * st.sensY
           local m = C.PULSE_GAIN * rRange(0.7, 1.3)
@@ -2757,7 +2874,7 @@ local function solve(cursor, aimX, aimY, dt)
     local restMul = (st.rest > 0.5) and C.SACC_REST_REDUCE or 1
     fx = fx + six * restMul * startupMod * friendMod
     fy = fy + siy * restMul * startupMod * friendMod
-    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.15 then
+    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.15 and flickLandOk() then
       local chance = clamp(eMag / 34, 0.12, 0.85)
       if rnd() < chance then
         st.sacc:fire(errX, errY, eMag, math.max(budget - vlen(fx, fy), 0))
@@ -2861,8 +2978,6 @@ local function handleLost(dt)
 end
 
 local function releaseAll()
-  -- [v11.0.3] NO borrar antiX/antiY si el anti-recoil es always-on:
-  -- se acumularon este frame y todavía hay que enviarlos.
   if not C.ANTI_RECOIL_ALWAYS_ON then st.antiX, st.antiY = 0, 0 end
   st.userMomX, st.userMomY = 0, 0
   st.vx = st.vx * 0.4; st.vy = st.vy * 0.4
@@ -2895,7 +3010,6 @@ local function beginHold()
   st.flickVX, st.flickVY = 0, 0
   st.microVX, st.microVY = 0, 0
   st.accumX, st.accumY = 0, 0
-  -- [v11.0.3] el anti-recoil es continuo: no se resetea al apretar el botón
   if not C.ANTI_RECOIL_ALWAYS_ON then
     st.antiX, st.antiY = 0, 0
     st.recoilX, st.recoilY = 0, 0
@@ -2904,6 +3018,7 @@ local function beginHold()
   st.boost = 0
   st.approachProgress = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
+  Vis.guardFrame = -1; Vis.guardOk = true
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
   st.wander:reset(); st.style:reset()
 end
@@ -2960,9 +3075,6 @@ local connE = UserInputService.InputEnded:Connect(function(i)
   end
 end)
 
--- ============================================================
--- [v11.0.3] step: anti-recoil + calibración SIEMPRE
--- ============================================================
 local function step(dt)
   if MY.dead then return end
   camera = workspace.CurrentCamera or camera
@@ -2972,7 +3084,6 @@ local function step(dt)
   updateFov(dt)
   if not st.on or not player.Character then return end
 
-  -- anti-recoil y su calibración corren antes de cualquier gate
   if C.ANTI_RECOIL_ALWAYS_ON then
     updateAntiRecoil(dt)
     calibProbe(dt)
@@ -2985,7 +3096,6 @@ local function step(dt)
 
   if not st.holding or not aimGateOpen() then
     releaseAll()
-    -- seguir enviando la corrección aunque no estemos aimeando
     if C.ANTI_RECOIL_ALWAYS_ON then sendMouseRelative(0, 0) end
     return
   end
@@ -3002,8 +3112,6 @@ local function step(dt)
       local tr = st.targetChar:FindFirstChild("HumanoidRootPart")
       if tr then pushHistory(tr.Position); st.lastTargetPos = tr.Position end
     end
-    -- [v11.0.3] consumir el anti-recoil también aquí: si no, se acumula
-    -- durante holdDelay y sale de golpe al primer frame de aim
     if C.ANTI_RECOIL_ALWAYS_ON then sendMouseRelative(0, 0) end
     return
   end
@@ -3085,3 +3193,4 @@ MY.user = USER
 MY.C = C
 MY.st = st
 MY.friendCache = friendCache
+MY.Vis = Vis
