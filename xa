@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "11.0.2" }
+local MY = { dead = false, conns = {}, version = "11.0.3" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -151,7 +151,7 @@ table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
 end))
 
 -- ============================================================
--- WANDER (se conserva; ya no se llama desde shapeMovement)
+-- WANDER (legacy, ya no se llama desde shapeMovement)
 -- ============================================================
 local Wander = {}
 do
@@ -208,7 +208,7 @@ do
 end
 
 -- ============================================================
--- SACCADE: con techo duro y fracción reducida
+-- SACCADE
 -- ============================================================
 local Saccade = {}
 do
@@ -458,9 +458,9 @@ local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
   ASSIST_MODE = "Hybrid",
-  BASE_ASSIST = 5.90,
-  ASSIST_MOVE_V0 = 155.0,
-  ASSIST_HOLD_T = 1.8,
+  BASE_ASSIST = 2.90,
+  ASSIST_MOVE_V0 = 70.0,
+  ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
 
   FOV = 160, FOV_CURRENT_HYST = 1.5,
@@ -490,6 +490,12 @@ local C = {
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.03, SWITCH_PULL = 0.6,
   STICKY_GRACE = 0.8, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
+  -- ==========================================================
+  -- [v11.0.3] switch de target: exigir intención más clara
+  -- ==========================================================
+  SWITCH_INTENT_MOUSE_MIN = 85.0,
+  SWITCH_INTENT_MARGIN    = 1.15,
+
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
@@ -505,6 +511,8 @@ local C = {
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
+  -- [v11.0.3] anti-recoil independiente del aim-assist
+  ANTI_RECOIL_ALWAYS_ON = true,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
 
@@ -515,7 +523,6 @@ local C = {
   ZONE_T_MAX        = 0.48,
   ZONE_T_HARD_MAX   = 0.60,
 
-  -- [v11.0.1] deadzone de posición
   AIMPOINT_DEADZONE_ENABLE = true,
   AIMPOINT_DEADZONE_PX     = 14.0,
   AIMPOINT_REEVAL_TIME     = 0.9,
@@ -583,8 +590,7 @@ local C = {
   TP_JUMP_STUDS = 20.0, TP_RESET_T = 0.45, PRED_SAMPLE_MAX_JUMP = 14.0, PRED_SAMPLE_MAX_VEL = 90.0,
 
   -- ==========================================================
-  -- [v11.0.2] PREDICCIÓN: un solo gate de confianza, menos cascada
-  -- VEL_SOFT + DIR_SOFT deben sumar 1.0
+  -- [v11.0.2] PREDICCIÓN: gate combinado (VEL_SOFT + DIR_SOFT = 1.0)
   -- ==========================================================
   PRED_GATE_FLOOR     = 0.35,
   PRED_GATE_VEL_SOFT  = 0.55,
@@ -643,16 +649,19 @@ local C = {
   OVERSHOOT_BRAKE = 0.50,
   OVERSHOOT_MIN_VEL = 70.0,
 
+  -- ==========================================================
+  -- [v11.0.3] startup más ágil (antes 0.58/0.92, curva 2.6, floor 0.06)
+  -- ==========================================================
   HOLD_DELAY_MIN   = 0.11,
   HOLD_DELAY_MAX   = 0.22,
-  HOLD_RAMP_MIN    = 0.58,
-  HOLD_RAMP_MAX    = 0.92,
-  HOLD_RAMP_FLOOR  = 0.06,
-  HOLD_RAMP_CURVE  = 2.6,
+  HOLD_RAMP_MIN    = 0.22,
+  HOLD_RAMP_MAX    = 0.38,
+  HOLD_RAMP_FLOOR  = 0.16,
+  HOLD_RAMP_CURVE  = 1.35,
   HOLD_VEL_CAP_MIN = 0.10,
   HOLD_ASSIST_START = 0.0,
-  BLOCK_ANTIRECOIL_ON_START = true,
-  BLOCK_CALIB_ON_START = true,
+  BLOCK_ANTIRECOIL_ON_START = true,   -- legacy: ya no se consulta
+  BLOCK_CALIB_ON_START = true,        -- legacy: ya no se consulta
 
   AIM_BIAS_ENABLE   = true,
   AIM_BIAS_AMP      = 0.18,
@@ -678,7 +687,7 @@ local C = {
   BUDGET_HEADROOM   = 0.92,
 
   SHAPE_ENABLE      = true,
-  SHAPE_ANGLE_AMP   = 0.26,   -- legacy (ya no se usa: quedó la rotación vieja)
+  SHAPE_ANGLE_AMP   = 0.26,   -- legacy
   SHAPE_MAG_AMP     = 0.20,   -- legacy
   SHAPE_NEAR_AMP    = 0.55,   -- legacy
   SHAPE_FAR_AMP     = 1.25,   -- legacy
@@ -686,7 +695,7 @@ local C = {
   SHAPE_MOVE_REDUCE = 0.60,   -- legacy
 
   -- ==========================================================
-  -- [v11.0.2] SHAPING aditivo: offset perpendicular en PX absolutos
+  -- [v11.0.2] SHAPING aditivo en PX absolutos
   -- ==========================================================
   STYLE_PX_NEAR       = 1.2,
   STYLE_PX_FAR        = 3.0,
@@ -738,7 +747,7 @@ local st = {
   hidden = false, hiddenT = 0, wasHidden = false, aimVisible = true, hideStart = 0,
   looseT = rnd() * 100, humanT = rnd() * 100, arcBias = 0.5,
 
-  -- [v11.0.1] deadzone de posición del punto de aim
+  -- [v11.0.1]
   aimPointFrozen = false, aimPointReevalT = 0,
 
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
@@ -786,8 +795,7 @@ local st = {
 }
 
 -- ============================================================
--- [v11.0.2] STYLE: offset perpendicular aditivo, acotado en PX
--- Va DESPUÉS de C (si no, C dentro de los métodos sería global nil)
+-- [v11.0.2] STYLE (después de C por scoping de Lua)
 -- ============================================================
 local Style = {}
 do
@@ -1047,10 +1055,11 @@ local function pendingMouse()
   return px, py
 end
 
+-- ============================================================
+-- [v11.0.3] sendMouseRelative: anti-recoil a fuerza completa
+-- ============================================================
 local function sendMouseRelative(px, py)
-  local sm = st.startupMod or 1
   local ax, ay = st.antiX, st.antiY
-  if C.BLOCK_ANTIRECOIL_ON_START then ax = ax * sm; ay = ay * sm end
   local x = px / st.sensX * C.MOUSE_SCALE + ax
   local y = py / st.sensY * C.MOUSE_SCALE + ay
   st.antiX, st.antiY = 0, 0
@@ -1064,9 +1073,11 @@ local function sendMouseRelative(px, py)
   end
 end
 
+-- ============================================================
+-- [v11.0.3] calibProbe: ya no depende de startupMod
+-- ============================================================
 local function calibProbe(dt)
   if calibrated() then return end
-  if C.BLOCK_CALIB_ON_START and (st.startupMod or 1) < 0.92 then return end
   if st.reentry and st.reentry:busy() then return end
   st.probeT = st.probeT - dt
   if st.probeT > 0 then return end
@@ -1719,7 +1730,8 @@ local function selectTarget(cursor, dt)
   end
 
   local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
-  local strongMouseIntent = (um > 40 and steerH > 0.2) or st.userRelease
+  -- [v11.0.3] umbral más alto + steerH más exigente
+  local strongMouseIntent = (um > C.SWITCH_INTENT_MOUSE_MIN and steerH > 0.25) or st.userRelease
 
   local shouldSwitch = false
   if not st.target or not st.targetChar or not st.targetChar.Parent then
@@ -1729,7 +1741,9 @@ local function selectTarget(cursor, dt)
     for _, cd in ipairs(c) do
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
-    if strongMouseIntent and found and best.char ~= st.targetChar then
+    -- [v11.0.3] además exige que el candidato nuevo sea claramente mejor
+    if strongMouseIntent and found and best.char ~= st.targetChar
+       and (curScore == nil or (curScore - (best.score or 0)) > C.SWITCH_MARGIN * 0.3) then
       shouldSwitch = true
     elseif not found then
       if (clock() - st.lastValidTime) > 0.15 and (steerH > 0.1 or st.userRelease) then
@@ -1942,7 +1956,7 @@ local function lateralizeVel(vx, vz)
 end
 
 -- ============================================================
--- [v11.0.2] computeLead con GATE COMBINADO (sin cascada estricta)
+-- [v11.0.2] computeLead con gate combinado
 -- ============================================================
 local function computeLead(dt, rootPos)
   if st.tpIgnore > 0 then st.tpIgnore = st.tpIgnore - dt return Vector3.zero, 0 end
@@ -2318,9 +2332,6 @@ local function enemySpeedMult()
   return lerp(C.ENEMY_SPEED_MULT_MIN, C.ENEMY_SPEED_MULT_MAX, t)
 end
 
--- ============================================================
--- PRESUPUESTO (intacto)
--- ============================================================
 local function computeBudget(eMag, startupMod)
   if not C.BUDGET_ENABLE then return math.huge end
   local d = st.targetWorldD or 60
@@ -2338,7 +2349,7 @@ local function computeBudget(eMag, startupMod)
 end
 
 -- ============================================================
--- [v11.0.2] SHAPING ADITIVO: el drive NO se rota
+-- [v11.0.2] SHAPING aditivo
 -- ============================================================
 local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
   local m = vlen(fx, fy)
@@ -2711,9 +2722,6 @@ local function solve(cursor, aimX, aimY, dt)
     st.vy = st.vy * math.exp(-dt / 0.045)
   end
 
-  -- ==========================================================
-  -- COMPOSICIÓN CON PRESUPUESTO (mecanismo intacto)
-  -- ==========================================================
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * engage
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
 
@@ -2853,7 +2861,9 @@ local function handleLost(dt)
 end
 
 local function releaseAll()
-  st.antiX, st.antiY = 0, 0
+  -- [v11.0.3] NO borrar antiX/antiY si el anti-recoil es always-on:
+  -- se acumularon este frame y todavía hay que enviarlos.
+  if not C.ANTI_RECOIL_ALWAYS_ON then st.antiX, st.antiY = 0, 0 end
   st.userMomX, st.userMomY = 0, 0
   st.vx = st.vx * 0.4; st.vy = st.vy * 0.4
   st.outX, st.outY = 0, 0
@@ -2885,8 +2895,11 @@ local function beginHold()
   st.flickVX, st.flickVY = 0, 0
   st.microVX, st.microVY = 0, 0
   st.accumX, st.accumY = 0, 0
-  st.antiX, st.antiY = 0, 0
-  st.recoilX, st.recoilY = 0, 0
+  -- [v11.0.3] el anti-recoil es continuo: no se resetea al apretar el botón
+  if not C.ANTI_RECOIL_ALWAYS_ON then
+    st.antiX, st.antiY = 0, 0
+    st.recoilX, st.recoilY = 0, 0
+  end
   st.jump = nil; st.pulse = nil; st.nudge = nil
   st.boost = 0
   st.approachProgress = 0
@@ -2947,6 +2960,9 @@ local connE = UserInputService.InputEnded:Connect(function(i)
   end
 end)
 
+-- ============================================================
+-- [v11.0.3] step: anti-recoil + calibración SIEMPRE
+-- ============================================================
 local function step(dt)
   if MY.dead then return end
   camera = workspace.CurrentCamera or camera
@@ -2956,6 +2972,12 @@ local function step(dt)
   updateFov(dt)
   if not st.on or not player.Character then return end
 
+  -- anti-recoil y su calibración corren antes de cualquier gate
+  if C.ANTI_RECOIL_ALWAYS_ON then
+    updateAntiRecoil(dt)
+    calibProbe(dt)
+  end
+
   Vis.beginFrame()
   updateUserMove(dt)
 
@@ -2963,14 +2985,14 @@ local function step(dt)
 
   if not st.holding or not aimGateOpen() then
     releaseAll()
+    -- seguir enviando la corrección aunque no estemos aimeando
+    if C.ANTI_RECOIL_ALWAYS_ON then sendMouseRelative(0, 0) end
     return
   end
 
   updateStartup(dt)
 
   if st.holdDelay > 0 then
-    st.antiX, st.antiY = 0, 0
-    st.recoilX, st.recoilY = 0, 0
     st.accumX, st.accumY = 0, 0
     st.vx, st.vy = 0, 0
     st.outX, st.outY = 0, 0
@@ -2980,11 +3002,17 @@ local function step(dt)
       local tr = st.targetChar:FindFirstChild("HumanoidRootPart")
       if tr then pushHistory(tr.Position); st.lastTargetPos = tr.Position end
     end
+    -- [v11.0.3] consumir el anti-recoil también aquí: si no, se acumula
+    -- durante holdDelay y sale de golpe al primer frame de aim
+    if C.ANTI_RECOIL_ALWAYS_ON then sendMouseRelative(0, 0) end
     return
   end
 
-  updateAntiRecoil(dt)
-  calibProbe(dt)
+  if not C.ANTI_RECOIL_ALWAYS_ON then
+    updateAntiRecoil(dt)
+    calibProbe(dt)
+  end
+
   st.lockAge = st.lockAge + dt
   local cursor = getCursor()
 
