@@ -23,7 +23,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead=false, conns={}, version="17.0.0" }
+local MY = { dead=false, conns={}, version="18.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -60,7 +60,6 @@ local function humanRT(scale)
   return (0.175 + tail + jit + lapse) * scale
 end
 
--- ==================== NOISE ====================
 local _p = {}
 for i=0,255 do _p[i]=i end
 for i=255,1,-1 do local j=RNG:NextInteger(0,i); _p[i],_p[j]=_p[j],_p[i] end
@@ -83,7 +82,6 @@ local function fbm(t,seed,oct)
   return s/n
 end
 
--- ==================== CONFIG ====================
 local C = {
   CLICK_L=true, CLICK_R=true, AUTO=false, TOGGLE=Enum.KeyCode.X,
 
@@ -108,60 +106,64 @@ local C = {
   STICKY=0.7, YANK_PX=260, YANK_T=0.10,
   KEEP_OOF_DIST=60, KEEP_OOF_TIME=1.4,
 
-  -- MOTOR DE IMPULSOS
-  IMP_FRAC_MIN   = 0.36,
-  IMP_FRAC_MAX   = 0.70,
-  IMP_DUR_MIN    = 0.020,
-  IMP_DUR_MAX    = 0.050,
-  IMP_GAP_MIN    = 0.006,
-  IMP_GAP_MAX    = 0.024,
-  IMP_SKEW       = 0.12,      -- [FIX] reducido de 0.20 (menos curva rara)
-  IMP_MAX_DISP   = 90.0,
+  -- [FIX] Motor de impulsos más agresivo
+  IMP_FRAC_MIN   = 0.40,
+  IMP_FRAC_MAX   = 0.92,      -- antes 0.70
+  IMP_DUR_MIN    = 0.018,
+  IMP_DUR_MAX    = 0.048,
+  IMP_GAP_MIN    = 0.004,
+  IMP_GAP_MAX    = 0.016,     -- antes 0.024
+  IMP_SKEW       = 0.12,
+  IMP_MAX_DISP   = 95.0,
   IMP_MIN_DISP   = 0.30,
 
   FLICK_ERR      = 22.0,
-  FLICK_FRAC_MIN = 0.62,
-  FLICK_FRAC_MAX = 0.88,
-  FLICK_DUR_MIN  = 0.048,
-  FLICK_DUR_MAX  = 0.095,
-  FLICK_GAP_MIN  = 0.055,
-  FLICK_GAP_MAX  = 0.140,
-  FLICK_CHANCE   = 0.80,
+  FLICK_FRAC_MIN = 0.65,
+  FLICK_FRAC_MAX = 0.92,
+  FLICK_DUR_MIN  = 0.045,
+  FLICK_DUR_MAX  = 0.090,
+  FLICK_GAP_MIN  = 0.050,
+  FLICK_GAP_MAX  = 0.130,
+  FLICK_CHANCE   = 0.82,
 
-  STEP_FRAC      = 0.86,
+  STEP_FRAC      = 0.88,
   STEP_MIN       = 0.30,
 
   RT_FIRST_SCALE = 1.00,
   RT_DIST_NEAR   = 70, RT_DIST_FAR=280, RT_DIST_MULT=1.28,
   RT_ALERT_V0    = 3,  RT_ALERT_V1=24, RT_ALERT_MULT=0.86,
-  GATE_ATK_MIN   = 0.055, GATE_ATK_MAX=0.105,
-  GATE_REL_MIN   = 0.045, GATE_REL_MAX=0.080,
+  GATE_ATK_MIN   = 0.050, GATE_ATK_MAX=0.095,
+  GATE_REL_MIN   = 0.040, GATE_REL_MAX=0.075,
   GATE_FLOOR     = 0.14,
   REARM_DIR_DOT  = 0.30,
   REARM_MIN_SPEED= 9.0,
   REARM_COOLDOWN = 0.42,
   REARM_RT_SCALE = 0.62,
 
-  -- PREDICCIÓN (con lead vertical para saltos)
+  -- [FIX] Predicción vertical más agresiva para saltos
   PRED_V0=6.0, PRED_V1=12.0,
-  PRED_T_BASE=0.075, PRED_T_DIST=0.00042, PRED_T_MAX=0.24,
-  PRED_GAIN=0.68, PRED_MAX=9.0, LEAD_TAU=0.095,
-  PRED_CAP_NEAR=3.0, PRED_CAP_FAR=5.6, PRED_FAR_START=90, PRED_FAR_END=420,
-  PRED_CLOSE_NEAR=12, PRED_CLOSE_FAR=80, PRED_CLOSE_MIN=0.62,
+  PRED_T_BASE=0.078, PRED_T_DIST=0.00045, PRED_T_MAX=0.26,
+  PRED_GAIN=0.72, PRED_MAX=9.5, LEAD_TAU=0.090,
+  PRED_CAP_NEAR=3.2, PRED_CAP_FAR=6.0, PRED_FAR_START=90, PRED_FAR_END=420,
+  PRED_CLOSE_NEAR=12, PRED_CLOSE_FAR=80, PRED_CLOSE_MIN=0.65,
   PRED_CONSIST0=0.52, PRED_CONSIST1=0.76,
   PRED_CONF_MIN=0.62, PRED_CONF_TAU=0.20, PRED_VAR_MAX=5.0, PRED_CONSIST_MIN=0.62,
   PRED_RAMP=0.34,
-  -- [FIX] lead vertical para saltos (anticipa la parábola)
-  PRED_AIR_GAIN  = 0.85,   -- cuánto anticipa verticalmente
-  PRED_AIR_TAU   = 0.12,
-  PRED_AIR_MAX   = 4.5,
+  -- [FIX] Lead vertical más fuerte
+  PRED_AIR_GAIN  = 1.10,      -- antes 0.85
+  PRED_AIR_TAU   = 0.10,
+  PRED_AIR_MAX   = 6.5,       -- antes 4.5
+  -- [FIX] Detección de salto con impulso vertical
+  JUMP_DETECT_VY = 8.0,       -- velocidad vertical mínima para considerar salto
+  JUMP_IMPULSE_MULT = 1.40,   -- multiplicador de impulso vertical al detectar salto
   KIN_A=0.55, KIN_B=0.21, KIN_MIN_MOVE=0.012, KIN_MAX_HOLD=0.12,
   TP_JUMP=20, TP_RESET=0.45, SAMPLE_MAX_JUMP=14, SAMPLE_MAX_VEL=90,
   SURFACE_MARGIN=1.5, SURFACE_VEL_MIN=6,
 
-  -- AIM POINT
+  -- [FIX] Wander vertical más rápido y marcado
   ZONE_T_MIN=0.02, ZONE_T_MAX=0.86,
-  ZONE_FREQ=0.34, ZONE_TAU=0.32,
+  ZONE_FREQ=0.55,             -- antes 0.36
+  ZONE_TAU=0.20,              -- antes 0.32
   ZONE_FIRST_MIN=0.12, ZONE_NO_HEAD=0.35,
   LAT_VARY=0.16,
   BODY_PAD=0.10,
@@ -170,9 +172,8 @@ local C = {
   ANCHOR_TTL=0.75,
   ANCHOR_LEAD_SCALE=0.55,
 
-  -- [FIX] detección de caídos
   DOWN_STATE_DETECT = true,
-  DOWN_HEIGHT_THRESH = 2.2,   -- si head-root < esto, está caído
+  DOWN_HEIGHT_THRESH = 2.2,
   DOWN_CHECK_STATES = true,
 
   USER_MOVE_THRESH=1.8, USER_HOLD=0.48, USER_FORCE=0.20,
@@ -226,7 +227,6 @@ local C = {
   SEP_GAME_DEAD=0.00035, SEP_GAIN_DECAY=0.985,
 }
 
--- ==================== ESTADO ====================
 local st = {
   on=true, holding=false, m1=false, m2=false, togCd=false,
   target=nil, targetChar=nil, lockAge=0, worldD=999,
@@ -241,6 +241,7 @@ local st = {
   tpIgnore=0, lastPos=nil, tpActive=0,
   airborne=false, airShift=0, airVy=0, leadV=Vector3.zero,
   lastRearm=0, lastMoveDirX=0, lastMoveDirZ=0, moveDirSet=false,
+  jumpDetected=false, jumpImpulseT=0,
 
   aimWorld=nil, aimX=0, aimY=0,
   errX=0, errY=0, prevErrX=0, prevErrY=0,
@@ -277,7 +278,6 @@ local st = {
   humT=rnd()*100,
 }
 
--- ==================== SEPARADOR ====================
 local function median(a)
   local n=#a; if n==0 then return nil end
   local t={} for i=1,n do t[i]=a[i] end
@@ -299,12 +299,10 @@ do
   Sep.userX=0; Sep.userY=0; Sep.gpxX=0; Sep.gpxY=0
   Sep.gx=1; Sep.gy=1; Sep.sxxX=4; Sep.sxyX=4; Sep.sxxY=4; Sep.sxyY=4
   for i=0,N-1 do Sep.rx[i]=0; Sep.ry[i]=0 end
-
   function Sep.record(ix,iy)
     local s=Sep.frame%N
     Sep.rx[s]=Sep.rx[s]+ix; Sep.ry[s]=Sep.ry[s]+iy
   end
-
   function Sep.step(rawX,rawY,yaw,pitch,camOk)
     Sep.frame=Sep.frame+1
     local slot=Sep.frame%N
@@ -527,7 +525,6 @@ local function gateOpen()
   return mag2(rm.X-(vp.X*0.5+C.CENTER_X), rm.Y-(vp.Y*0.5+C.CENTER_Y))<=50
 end
 
--- ==================== VISIBILIDAD ====================
 local Vis={cache=setmetatable({},{__mode="k"}),budget=0,rp=nil,rpWall=nil,charRef=nil,baseEx={},camPos=Vector3.zero}
 local function charOf(inst)
   local m=inst:FindFirstAncestorOfClass("Model")
@@ -625,7 +622,6 @@ function Vis.wallDist(char,origin,vec)
   return nil
 end
 
--- ==================== PARTES / NPCs ====================
 local partsCache=setmetatable({},{__mode="k"})
 local function bodyParts(char)
   if not char then return {} end
@@ -696,13 +692,11 @@ local function alive(char)
   return char:FindFirstChild("HumanoidRootPart")~=nil
 end
 
--- [FIX] detección de caído/ragdoll
 local DOWN_STATES = {
   [Enum.HumanoidStateType.Ragdoll]=true,
   [Enum.HumanoidStateType.Physics]=true,
   [Enum.HumanoidStateType.FallingDown]=true,
   [Enum.HumanoidStateType.PlatformStanding]=true,
-  [Enum.HumanoidStateType.Swimming]=false,
 }
 local function isDowned(char)
   if not C.DOWN_STATE_DETECT then return false end
@@ -721,7 +715,6 @@ local function isDowned(char)
   return false
 end
 
--- [FIX] centro del cuerpo cuando está caído
 local function bodyCenter(char)
   local parts=bodyParts(char)
   if #parts==0 then return nil end
@@ -737,7 +730,6 @@ local function bodyCenter(char)
   return sum/n
 end
 
--- ==================== AIM POINT ====================
 local aimStates=setmetatable({},{__mode="k"})
 local function aimState(char)
   local s=aimStates[char]
@@ -830,7 +822,6 @@ local function aimWorldPoint(char,dt,cursor)
   local root=char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
 
-  -- [FIX] caído: apunta al centro del cuerpo, no usa zoneT vertical
   st.isDowned = isDowned(char)
   if st.isDowned then
     local center=bodyCenter(char)
@@ -895,7 +886,6 @@ local function aimWorldPoint(char,dt,cursor)
   return clampBody(char,Vector3.new(p.X,y,p.Z))
 end
 
--- ==================== PREDICCIÓN ====================
 local function pushHist(pos)
   local t=clock()
   if st.lastPos and st.kinT>0 then
@@ -1051,7 +1041,7 @@ local function computeLead(dt,rootPos)
   end
   if st.anchorLocal then lead=lead*C.ANCHOR_LEAD_SCALE end
 
-  -- [FIX] lead vertical: anticipa la parábola del salto (subida Y bajada)
+  -- [FIX] Lead vertical más agresivo para saltos
   local py=0
   if st.airborne and not st.isDowned then
     local vy=st.pvy
@@ -1189,7 +1179,6 @@ local function computeAim(char,dt,cursor)
   return st.aimX,st.aimY
 end
 
--- ==================== SELECCIÓN ====================
 local function candidates(cursor,fovR,curChar)
   local mc=player.Character
   local mr=mc and mc:FindFirstChild("HumanoidRootPart")
@@ -1281,6 +1270,7 @@ local function resetPred()
   st.moveDirSet=false
   st.prevErrX,st.prevErrY=0,0
   st.biasX,st.biasY,st.biasTX,st.biasTY,st.biasT=0,0,0,0,0
+  st.jumpDetected=false; st.jumpImpulseT=0
   resetMotion()
 end
 
@@ -1305,7 +1295,6 @@ local function acquire(chosen,wasExisting)
   st.hidden=false; st.hiddenT=0; st.wasHidden=false; st.visible=true
   st.rest,st.restT=0,0
   st.errX,st.errY=0,0
-  st.isDowned=false
 
   local d=st.worldD or 0
   local rt=humanRT(lerp(1.0,C.RT_DIST_MULT,sstep(C.RT_DIST_NEAR,C.RT_DIST_FAR,d)))
@@ -1461,7 +1450,6 @@ local function selectTarget(cursor,dt)
   if sw then acquire(best,st.target~=nil); st.lastSwitch=clock() end
 end
 
--- ==================== GATE ====================
 local function stepGate(dt,allow)
   if st.gateWait>0 then
     st.gateWait=st.gateWait-dt
@@ -1482,7 +1470,6 @@ local function updateAssist(dt)
   st.assistK=decay(st.assistK,tgt,tgt>st.assistK and 0.10 or 0.28,dt)
 end
 
--- ==================== MOTOR DE IMPULSOS ====================
 local function profile(p,kind)
   if kind==1 then
     return (p<0.24) and (p/0.24)^0.6 or math.exp(-(p-0.24)/0.76*2.5)
@@ -1505,13 +1492,18 @@ do
   end
 end
 
-local function fireImpulse(errX,errY,eMag,gate,restMul,overshot)
+local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
   if eMag<0.15 then return end
 
   local isFlick = (eMag>C.FLICK_ERR) and rnd()<C.FLICK_CHANCE and not overshot
   local frac,dur,gap
 
-  if overshot then
+  if isJump then
+    -- [FIX] Impulso vertical fuerte para saltos
+    frac = rr(0.70, 0.95)
+    dur  = rr(0.025, 0.055)
+    gap  = rr(0.008, 0.020)
+  elseif overshot then
     frac = rr(C.IMP_FRAC_MIN,C.IMP_FRAC_MAX)*C.OVERSHOOT_FRAC
     dur  = rr(0.024,0.050)
     gap  = rr(0.010,0.030)
@@ -1526,14 +1518,19 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,overshot)
   end
 
   frac = frac * gate * restMul
-  frac = clamp(frac,0.04,0.92)
+  frac = clamp(frac,0.04,0.95)
 
   local want = clamp(eMag*frac, C.IMP_MIN_DISP, C.IMP_MAX_DISP)
 
   local nx,ny=errX/eMag,errY/eMag
-  -- [FIX] skew reducido: menos curva, más directo
   local sk=C.IMP_SKEW*(isFlick and 0.6 or 1.0)
   local dx,dy=nx+rr(-sk,sk), ny+rr(-sk,sk)
+  
+  -- [FIX] Para saltos, el impulso es más vertical
+  if isJump then
+    dy = dy * C.JUMP_IMPULSE_MULT
+  end
+  
   local dm=mag2(dx,dy)
   if dm>0.001 then dx,dy=dx/dm,dy/dm end
 
@@ -1606,6 +1603,22 @@ local function solve(cursor,aimX,aimY,dt)
     userMul=lerp(C.USER_FORCE,1.0,1-clamp(st.userHold/C.USER_HOLD,0,1))
   end
 
+  -- [FIX] Detección de salto con impulso vertical fuerte
+  local isJump = false
+  if st.airborne and math.abs(st.pvy) > C.JUMP_DETECT_VY then
+    if not st.jumpDetected then
+      st.jumpDetected = true
+      st.jumpImpulseT = 0.15  -- duración del boost de salto
+    end
+  end
+  if st.jumpDetected then
+    st.jumpImpulseT = st.jumpImpulseT - dt
+    isJump = st.jumpImpulseT > 0
+    if st.jumpImpulseT <= 0 then
+      st.jumpDetected = false
+    end
+  end
+
   local fx,fy=0,0
 
   if st.impT>0 then
@@ -1619,7 +1632,7 @@ local function solve(cursor,aimX,aimY,dt)
   else
     st.impGap=st.impGap-dt
     if st.impGap<=0 and not hesitPause and gate>0.06 and startup>0.05 and eMag>0.15 then
-      fireImpulse(errX,errY,eMag,gate*userMul,restMul,overshot)
+      fireImpulse(errX,errY,eMag,gate*userMul,restMul,overshot,isJump)
       if st.impT>0 then
         local p=clamp(1-st.impT/st.impDur,0,1)
         local e1=profile(p,st.impProfile)
@@ -1679,7 +1692,6 @@ local function solve(cursor,aimX,aimY,dt)
   return fx,fy
 end
 
--- ==================== TRAIL / LOST ====================
 local function trailStep(dt,tau)
   local k=math.exp(-dt/tau)
   st.velX=st.velX*k; st.velY=st.velY*k
@@ -1722,7 +1734,7 @@ local function releaseAll()
   st.outFovT=0; st.outFov=false
   st.enemySpd=0; st.prevErrX,st.prevErrY=0,0
   st.impT,st.impGap=0,0
-  st.isDowned=false
+  st.jumpDetected=false; st.jumpImpulseT=0
   clearAnchor()
 end
 
@@ -1761,7 +1773,6 @@ local function updateStartup(dt)
   st.startup=C.HOLD_FLOOR+(1-C.HOLD_FLOOR)*(st.holdRamp^C.HOLD_CURVE)
 end
 
--- ==================== INPUT ====================
 local connB=UserInputService.InputBegan:Connect(function(i,gp)
   if MY.dead then return end
   if i.KeyCode==C.TOGGLE and not st.togCd then
@@ -1793,7 +1804,6 @@ local connE=UserInputService.InputEnded:Connect(function(i)
   end
 end)
 
--- ==================== LOOP ====================
 local function step(dt)
   if MY.dead then return end
   camera=workspace.CurrentCamera or camera
