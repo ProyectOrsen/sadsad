@@ -23,7 +23,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead=false, conns={}, version="18.0.0" }
+local MY = { dead=false, conns={}, version="19.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -106,20 +106,20 @@ local C = {
   STICKY=0.7, YANK_PX=260, YANK_T=0.10,
   KEEP_OOF_DIST=60, KEEP_OOF_TIME=1.4,
 
-  -- [FIX] Motor de impulsos más agresivo
-  IMP_FRAC_MIN   = 0.40,
-  IMP_FRAC_MAX   = 0.92,      -- antes 0.70
+  -- [FIX] Motor de impulsos MÁS RÁPIDO manteniendo suavidad
+  IMP_FRAC_MIN   = 0.45,
+  IMP_FRAC_MAX   = 1.05,      -- antes 0.92
   IMP_DUR_MIN    = 0.018,
   IMP_DUR_MAX    = 0.048,
-  IMP_GAP_MIN    = 0.004,
-  IMP_GAP_MAX    = 0.016,     -- antes 0.024
+  IMP_GAP_MIN    = 0.003,
+  IMP_GAP_MAX    = 0.012,     -- antes 0.016
   IMP_SKEW       = 0.12,
-  IMP_MAX_DISP   = 95.0,
+  IMP_MAX_DISP   = 110.0,     -- antes 95
   IMP_MIN_DISP   = 0.30,
 
   FLICK_ERR      = 22.0,
-  FLICK_FRAC_MIN = 0.65,
-  FLICK_FRAC_MAX = 0.92,
+  FLICK_FRAC_MIN = 0.70,
+  FLICK_FRAC_MAX = 1.15,      -- antes 0.92
   FLICK_DUR_MIN  = 0.045,
   FLICK_DUR_MAX  = 0.090,
   FLICK_GAP_MIN  = 0.050,
@@ -132,7 +132,7 @@ local C = {
   RT_FIRST_SCALE = 1.00,
   RT_DIST_NEAR   = 70, RT_DIST_FAR=280, RT_DIST_MULT=1.28,
   RT_ALERT_V0    = 3,  RT_ALERT_V1=24, RT_ALERT_MULT=0.86,
-  GATE_ATK_MIN   = 0.050, GATE_ATK_MAX=0.095,
+  GATE_ATK_MIN   = 0.045, GATE_ATK_MAX=0.075,   -- antes 0.055/0.095
   GATE_REL_MIN   = 0.040, GATE_REL_MAX=0.075,
   GATE_FLOOR     = 0.14,
   REARM_DIR_DOT  = 0.30,
@@ -140,30 +140,28 @@ local C = {
   REARM_COOLDOWN = 0.42,
   REARM_RT_SCALE = 0.62,
 
-  -- [FIX] Predicción vertical más agresiva para saltos
+  -- [FIX] Predicción MÁS RÁPIDA para targets en movimiento
   PRED_V0=6.0, PRED_V1=12.0,
   PRED_T_BASE=0.078, PRED_T_DIST=0.00045, PRED_T_MAX=0.26,
-  PRED_GAIN=0.72, PRED_MAX=9.5, LEAD_TAU=0.090,
+  PRED_GAIN=0.80,               -- antes 0.72
+  PRED_MAX=9.5, LEAD_TAU=0.090,
   PRED_CAP_NEAR=3.2, PRED_CAP_FAR=6.0, PRED_FAR_START=90, PRED_FAR_END=420,
   PRED_CLOSE_NEAR=12, PRED_CLOSE_FAR=80, PRED_CLOSE_MIN=0.65,
   PRED_CONSIST0=0.52, PRED_CONSIST1=0.76,
   PRED_CONF_MIN=0.62, PRED_CONF_TAU=0.20, PRED_VAR_MAX=5.0, PRED_CONSIST_MIN=0.62,
-  PRED_RAMP=0.34,
-  -- [FIX] Lead vertical más fuerte
-  PRED_AIR_GAIN  = 1.10,      -- antes 0.85
+  PRED_RAMP=0.28,               -- antes 0.34
+  PRED_AIR_GAIN  = 1.25,        -- antes 1.10
   PRED_AIR_TAU   = 0.10,
-  PRED_AIR_MAX   = 6.5,       -- antes 4.5
-  -- [FIX] Detección de salto con impulso vertical
-  JUMP_DETECT_VY = 8.0,       -- velocidad vertical mínima para considerar salto
-  JUMP_IMPULSE_MULT = 1.40,   -- multiplicador de impulso vertical al detectar salto
+  PRED_AIR_MAX   = 6.5,
+  JUMP_DETECT_VY = 8.0,
+  JUMP_IMPULSE_MULT = 1.40,
   KIN_A=0.55, KIN_B=0.21, KIN_MIN_MOVE=0.012, KIN_MAX_HOLD=0.12,
   TP_JUMP=20, TP_RESET=0.45, SAMPLE_MAX_JUMP=14, SAMPLE_MAX_VEL=90,
   SURFACE_MARGIN=1.5, SURFACE_VEL_MIN=6,
 
-  -- [FIX] Wander vertical más rápido y marcado
   ZONE_T_MIN=0.02, ZONE_T_MAX=0.86,
-  ZONE_FREQ=0.55,             -- antes 0.36
-  ZONE_TAU=0.20,              -- antes 0.32
+  ZONE_FREQ=0.55,
+  ZONE_TAU=0.20,
   ZONE_FIRST_MIN=0.12, ZONE_NO_HEAD=0.35,
   LAT_VARY=0.16,
   BODY_PAD=0.10,
@@ -1041,7 +1039,6 @@ local function computeLead(dt,rootPos)
   end
   if st.anchorLocal then lead=lead*C.ANCHOR_LEAD_SCALE end
 
-  -- [FIX] Lead vertical más agresivo para saltos
   local py=0
   if st.airborne and not st.isDowned then
     local vy=st.pvy
@@ -1499,10 +1496,9 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
   local frac,dur,gap
 
   if isJump then
-    -- [FIX] Impulso vertical fuerte para saltos
-    frac = rr(0.70, 0.95)
-    dur  = rr(0.025, 0.055)
-    gap  = rr(0.008, 0.020)
+    frac = rr(0.75, 1.00)
+    dur  = rr(0.022, 0.050)
+    gap  = rr(0.006, 0.018)
   elseif overshot then
     frac = rr(C.IMP_FRAC_MIN,C.IMP_FRAC_MAX)*C.OVERSHOOT_FRAC
     dur  = rr(0.024,0.050)
@@ -1518,7 +1514,7 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
   end
 
   frac = frac * gate * restMul
-  frac = clamp(frac,0.04,0.95)
+  frac = clamp(frac,0.04,0.98)
 
   local want = clamp(eMag*frac, C.IMP_MIN_DISP, C.IMP_MAX_DISP)
 
@@ -1526,7 +1522,6 @@ local function fireImpulse(errX,errY,eMag,gate,restMul,overshot,isJump)
   local sk=C.IMP_SKEW*(isFlick and 0.6 or 1.0)
   local dx,dy=nx+rr(-sk,sk), ny+rr(-sk,sk)
   
-  -- [FIX] Para saltos, el impulso es más vertical
   if isJump then
     dy = dy * C.JUMP_IMPULSE_MULT
   end
@@ -1603,12 +1598,11 @@ local function solve(cursor,aimX,aimY,dt)
     userMul=lerp(C.USER_FORCE,1.0,1-clamp(st.userHold/C.USER_HOLD,0,1))
   end
 
-  -- [FIX] Detección de salto con impulso vertical fuerte
   local isJump = false
   if st.airborne and math.abs(st.pvy) > C.JUMP_DETECT_VY then
     if not st.jumpDetected then
       st.jumpDetected = true
-      st.jumpImpulseT = 0.15  -- duración del boost de salto
+      st.jumpImpulseT = 0.15
     end
   end
   if st.jumpDetected then
