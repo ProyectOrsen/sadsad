@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "11.0.6" }
+local MY = { dead = false, conns = {}, version = "11.0.4" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -150,6 +150,9 @@ table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
   friendPending[p.UserId] = nil
 end))
 
+-- ============================================================
+-- WANDER (legacy)
+-- ============================================================
 local Wander = {}
 do
   function Wander.new()
@@ -475,85 +478,34 @@ local C = {
   LOST_TRAIL_TAU = 0.13, LOST_TRAIL_END = 0.45, LOST_MAX_TRAVEL = 26.0,
   RELEASE_MAX_PIXELS = 18,
 
+  -- ==========================================================
+  -- [v11.0.4] PALO vs PARED REAL
+  -- Un poste tiene DOS dimensiones chicas (0.4 x 12 x 0.4).
+  -- Una pared tiene UNA chica y dos grandes (0.5 x 10 x 20).
+  -- ==========================================================
   POLE_BYPASS_ENABLE   = true,
-  POLE_MAX_THICK       = 1.10,
-  POLE_MAX_VOLUME      = 40.0,
-  POLE_LATERAL_PROBE   = true,
-  POLE_LATERAL_DIST    = 2.2,
-  POLE_LATERAL_UP      = 1.6,
-  POLE_RAY_BUDGET      = 10,
-  POLE_MAX_HITS        = 4,
-  POLE_NAME_HINTS      = true,
+  POLE_MAX_THICK       = 1.10,   -- las 2 dims menores deben ser <= esto
+  POLE_MAX_VOLUME      = 40.0,   -- techo de volumen (no atravesar vigas grandes)
+  POLE_LATERAL_PROBE   = true,   -- confirmar que hay hueco al lado
+  POLE_LATERAL_DIST    = 2.2,    -- studs del sondeo lateral
+  POLE_LATERAL_UP      = 1.6,    -- studs del sondeo hacia arriba
+  POLE_RAY_BUDGET      = 10,     -- sondeos laterales por frame
+  POLE_MAX_HITS        = 4,      -- palos consecutivos máx a atravesar
+  POLE_NAME_HINTS      = true,   -- pistas por nombre (meshes)
   VIS_MAX_STEPS        = 10,
 
+  -- [v11.0.4] guard de pared para flick / reacción / pulse / saccade
   FLICK_WALL_GUARD     = true,
-  FLICK_GUARD_HORIZON  = 0.16,
+  FLICK_GUARD_HORIZON  = 0.16,   -- segundos que proyecta hacia adelante
   FLICK_GUARD_BLOCK_T  = 0.22,
-  FLICK_GUARD_REENTRY  = 0.25,
-
-  -- ==========================================================
-  -- [v11.0.6] LEE EL CUERPO, la root es GUARDIA (no reemplazo)
-  -- Se cachea el offset neutro cabeza-root. Un emote que se pasa
-  -- de la tolerancia se recorta; el aim sigue recorriendo el cuerpo.
-  -- ==========================================================
-  BODY_READ_ENABLE     = true,
-  RIG_CACHE_TAU        = 0.60,
-  RIG_HEAD_FALLBACK    = 1.50,
-  EMOTE_HEAD_TOL       = 0.55,
-  EMOTE_PART_TOL       = 1.10,
-  EMOTE_LAT_MAX        = 2.20,
-  BODY_BOT_Y           = 2.60,
-  BODY_LAT_MAX         = 1.60,
-
-  -- ==========================================================
-  -- [v11.0.6] PISO IMAGINARIO: no seguir saltos al inicio
-  -- Solo dentro de la ventana. Escalera/rampa (vy bajo, con piso)
-  -- sí se sigue. Cancelable por aterrizaje, timeout, mouse, switch.
-  -- ==========================================================
-  JUMP_FREEZE_ENABLE   = true,
-  JUMP_FREEZE_WINDOW   = 2.00,
-  JUMP_FREEZE_VY       = 12.0,
-  JUMP_FREEZE_STAIR_VY = 7.0,
-  JUMP_FREEZE_MAX_T    = 1.30,
-  JUMP_FREEZE_LAND_TOL = 0.60,
-  JUMP_FREEZE_RISE_MIN = 0.80,
-  JUMP_FREEZE_CANCEL_MOUSE = 140.0,
-  JUMP_FREEZE_UP_KILL  = 0.04,
-
-  -- [v11.0.6] quietud cuando ya está encima y el target está quieto
-  SETTLE_QUIET_ENABLE  = true,
-  SETTLE_QUIET_ERR     = 6.0,
-  SETTLE_QUIET_VEL     = 4.0,
-  SETTLE_QUIET_HOLD    = 0.10,
-  SETTLE_QUIET_TAU_IN  = 0.05,
-  SETTLE_QUIET_TAU_OUT = 0.12,
-  SETTLE_QUIET_TREMOR  = 0.0,
-  SETTLE_QUIET_STYLE   = 0.0,
-  SETTLE_QUIET_MICRO   = 0.0,
-  SETTLE_QUIET_LOOSE   = 0.0,
-  SETTLE_QUIET_BIAS    = 0.0,
-
-  -- [v11.0.6] arranque sin flicks al aire
-  AIM_START_LOCK_T     = 0.30,
-  AIM_START_VERT_T     = 0.38,
-  AIM_START_VERT_MIN   = 0.35,
-  AIM_START_JUMP_MOD   = 0.94,
-  UP_GAIN_BASE         = 0.78,
-
-  -- [v11.0.6] reacción al salir de quietud / movimiento lento
-  SLOW_REACT_ENABLE    = true,
-  SLOW_REACT_VEL_MIN   = 1.2,
-  SLOW_REACT_VEL_MAX   = 9.0,
-  SLOW_REACT_DELAY_MIN = 0.10,
-  SLOW_REACT_DELAY_MAX = 0.18,
-  SLOW_REACT_SCALE     = 0.35,
-  SLOW_REACT_ERR_MULT  = 1.6,
+  FLICK_GUARD_REENTRY  = 0.25,   -- escala de los pulsos de re-entry si está bloqueado
 
   SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.01, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 2.0, KEEP_BONUS = 1.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 250.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
   SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.03, SWITCH_PULL = 0.6,
   STICKY_GRACE = 0.8, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
+
   SWITCH_INTENT_MOUSE_MIN = 85.0,
   SWITCH_INTENT_MARGIN    = 1.15,
 
@@ -796,13 +748,6 @@ local st = {
   looseT = rnd() * 100, humanT = rnd() * 100, arcBias = 0.5,
 
   aimPointFrozen = false, aimPointReevalT = 0,
-
-  -- [v11.0.6]
-  rigHeadOff = nil, rigTorsoOff = nil,
-  jumpFrozen = false, jumpFreezeT = 0,
-  floorY = nil, floorRootY = nil, jumpPeakRootY = nil,
-  quiet = 0, quietT = 0,
-  slowReactT = 0, prevTargetSpeed = 0,
 
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
   evState = "in", evTimer = 0, evRetries = 0, waitPull = 0.2, waitFF = 0.2, jumpBlockT = 0,
@@ -1165,6 +1110,9 @@ local function updateFov(dt)
   st.fovG = smoothstep(0, 1, clamp(st.fovSettleT / C.FOV_SETTLE_T, 0, 1))
 end
 
+-- ============================================================
+-- VIS  [v11.0.4] palo vs pared real
+-- ============================================================
 local Vis = {
   cache = setmetatable({}, {__mode = "k"}), budget = 0, rp = nil, rpWall = nil,
   charRef = nil, baseEx = {}, camPos = Vector3.zero,
@@ -1177,6 +1125,7 @@ local function isCharacterPart(inst)
   return nil
 end
 
+-- clasificador: dos dimensiones chicas => palo / reja / tubo
 local thinCache = setmetatable({}, {__mode = "k"})
 local POLE_WORDS = {
   "pole", "post", "picket", "rail", "pipe", "lamp", "antenna",
@@ -1245,6 +1194,7 @@ function Vis.beginFrame()
   Vis.camPos = camera.CFrame.Position
 end
 
+-- ¿hay hueco al lado del palo? (si sí, no es una pared de verdad)
 local function poleClear(origin, target, model, rp)
   if not C.POLE_LATERAL_PROBE then return true end
   if Vis.poleBudget <= 0 then return true end
@@ -1278,7 +1228,8 @@ function Vis.line(origin, target, model)
   local pos = origin
   local ok = false
   local poleHits = 0
-  for _ = 1, C.VIS_MAX_STEPS do
+  local steps = C.VIS_MAX_STEPS
+  for _ = 1, steps do
     local rem = target - pos
     local dist = rem.Magnitude
     if dist < 0.05 then ok = true break end
@@ -1298,6 +1249,7 @@ function Vis.line(origin, target, model)
       pos = res.Position + (rem / dist) * 0.05
     elseif C.POLE_BYPASS_ENABLE and poleHits < C.POLE_MAX_HITS
            and isThinPart(inst) and poleClear(pos, target, model, rp) then
+      -- es un palo, no una pared: se ignora y se sigue
       poleHits = poleHits + 1
       if not ex then ex = {} for i = 1, #Vis.baseEx do ex[i] = Vis.baseEx[i] end end
       table.insert(ex, inst)
@@ -1390,6 +1342,10 @@ function Vis.wallDist(char, origin, vec)
   return nil
 end
 
+-- ============================================================
+-- [v11.0.4] ¿el flick va a caer detrás de una pared REAL?
+-- Se cachea una vez por frame. Los palos NO bloquean.
+-- ============================================================
 local function flickLandOk()
   if not C.FLICK_WALL_GUARD then return true end
   if Vis.guardFrame == Vis.frame then return Vis.guardOk end
@@ -1476,74 +1432,24 @@ local function getAimState(char)
   return s
 end
 
--- ============================================================
--- [v11.0.6] RIG NEUTRO: aprende el offset cabeza-root y lo
--- refresca solo cuando el desvío es chico (animación normal).
--- Un emote grande NO se aprende y NO arrastra la mira.
--- ============================================================
-local function readRig(char, root, dt)
-  local ry = root.Position.Y
-  local head = char:FindFirstChild("Head")
-  local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-  local a = 1 - math.exp(-dt / math.max(C.RIG_CACHE_TAU, 0.01))
-  local function upd(cur, live)
-    if live == nil then return cur end
-    if cur == nil then return live end
-    if math.abs(live - cur) <= C.EMOTE_HEAD_TOL then
-      return cur + (live - cur) * a
-    end
-    return cur
-  end
-  st.rigHeadOff = upd(st.rigHeadOff, head and head.Parent and (head.Position.Y - ry) or nil)
-  st.rigTorsoOff = upd(st.rigTorsoOff, torso and torso.Parent and (torso.Position.Y - ry) or nil)
-  if st.rigHeadOff == nil then st.rigHeadOff = C.RIG_HEAD_FALLBACK end
-  if st.rigTorsoOff == nil then st.rigTorsoOff = 0 end
-end
-
-local function stableHeadY(char, root)
-  local ry = root.Position.Y
-  local neutral = ry + (st.rigHeadOff or C.RIG_HEAD_FALLBACK)
-  if not C.BODY_READ_ENABLE then return neutral end
-  local head = char:FindFirstChild("Head")
-  if head and head.Parent then
-    return clamp(head.Position.Y, neutral - C.EMOTE_HEAD_TOL, neutral + C.EMOTE_HEAD_TOL)
-  end
-  return neutral
-end
-
--- clamp que LEE las partes pero descarta las que se fueron de la root
 local function clampToBody(char, pos)
   local parts = getBodyParts(char)
   local n = #parts
   if n == 0 or not pos then return pos end
   local root = char:FindFirstChild("HumanoidRootPart")
   local rp = root and root.Position or parts[1].Position
-  local headOff = st.rigHeadOff or C.RIG_HEAD_FALLBACK
-  local expTop = rp.Y + headOff + 0.55
-  local expBot = rp.Y - C.BODY_BOT_Y
   local minY, maxY, maxR = math.huge, -math.huge, 0
   for i = 1, n do
     local p = parts[i]
     local ps, sz = p.Position, p.Size
-    local dy = ps.Y - rp.Y
+    local top = ps.Y + sz.Y * 0.5
+    local bot = ps.Y - sz.Y * 0.5
+    if top > maxY then maxY = top end
+    if bot < minY then minY = bot end
     local dx, dz = ps.X - rp.X, ps.Z - rp.Z
-    local lat = math.sqrt(dx * dx + dz * dz)
-    if dy <= headOff + C.EMOTE_PART_TOL and dy >= -C.BODY_BOT_Y - C.EMOTE_PART_TOL
-       and lat <= C.EMOTE_LAT_MAX then
-      local top = ps.Y + sz.Y * 0.5
-      local bot = ps.Y - sz.Y * 0.5
-      if top > maxY then maxY = top end
-      if bot < minY then minY = bot end
-      local r = lat + math.max(sz.X, sz.Z) * 0.5
-      if r > maxR then maxR = r end
-    end
+    local r = math.sqrt(dx * dx + dz * dz) + math.max(sz.X, sz.Z) * 0.5
+    if r > maxR then maxR = r end
   end
-  if maxY == -math.huge then
-    maxY = expTop; minY = expBot; maxR = 1.2
-  end
-  maxY = math.min(maxY, expTop)
-  minY = math.max(minY, expBot)
-  maxR = math.min(maxR, C.BODY_LAT_MAX)
   local pad = C.BODY_CLAMP_PAD
   local lo, hi = minY + pad, maxY - pad
   if lo > hi then lo = (minY + maxY) * 0.5; hi = lo end
@@ -1551,17 +1457,17 @@ local function clampToBody(char, pos)
   local dx, dz = pos.X - rp.X, pos.Z - rp.Z
   local d = math.sqrt(dx * dx + dz * dz)
   local lim = math.max(maxR - pad, 0.3)
-  if d > lim and d > 0.0001 then local s = lim / d; dx, dz = dx * s, dz * s end
+  if d > lim then local s = lim / d; dx, dz = dx * s, dz * s end
   return Vector3.new(rp.X + dx, y, rp.Z + dz)
 end
 
 local function computeAimWorld(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
-  readRig(char, root, dt)
+  local head = char:FindFirstChild("Head")
   local s = getAimState(char)
   s.noiseT = s.noiseT + dt
-  local topY = stableHeadY(char, root) + 0.3
+  local topY = (head and head.Position.Y or root.Position.Y + 2.0) + 0.3
   local botY = root.Position.Y - 2.5
 
   local wantReeval = true
@@ -1597,67 +1503,16 @@ local function computeAimWorld(char, dt)
     s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
   end
 
-  local shift = st.jumpFrozen and 0 or st.airTShift
-  local t = clamp(s.zoneT + shift, 0.0, C.ZONE_T_HARD_MAX)
+  local t = clamp(s.zoneT + st.airTShift, 0.0, C.ZONE_T_HARD_MAX)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
   if freeze then
     lat = 0
-  elseif st.quiet > 0.01 then
-    lat = lat * (1 - st.quiet)
   elseif C.AIMPOINT_DEADZONE_ENABLE and st.aimPointFrozen then
     lat = lat * 0.25
   end
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
   return clampToBody(char, Vector3.new(p.X, y, p.Z))
-end
-
--- ============================================================
--- [v11.0.6] PISO IMAGINARIO
--- ============================================================
-local function clearJumpFreeze()
-  st.jumpFrozen = false
-  st.jumpFreezeT = 0
-  st.floorY = nil
-  st.floorRootY = nil
-  st.jumpPeakRootY = nil
-end
-
-local function updateJumpFreeze(root, base, dt)
-  if not C.JUMP_FREEZE_ENABLE or not root or not base then return base end
-  local inWindow = st.lockAge < C.JUMP_FREEZE_WINDOW
-  local rootY = root.Position.Y
-  local av = root.AssemblyLinearVelocity
-  local vy = math.max(av.Y, st.kinVY or 0)
-
-  if st.jumpFrozen then
-    st.jumpFreezeT = st.jumpFreezeT + dt
-    if rootY > (st.jumpPeakRootY or rootY) then st.jumpPeakRootY = rootY end
-    local risen = (st.jumpPeakRootY or rootY) > (st.floorRootY or rootY) + C.JUMP_FREEZE_RISE_MIN
-    local landed = risen and rootY <= (st.floorRootY or rootY) + C.JUMP_FREEZE_LAND_TOL
-    local mouseCancel = (st.mouseSpeedSmooth or 0) > C.JUMP_FREEZE_CANCEL_MOUSE
-    if landed or mouseCancel or not inWindow or st.jumpFreezeT > C.JUMP_FREEZE_MAX_T then
-      clearJumpFreeze()
-    end
-  end
-
-  if inWindow and not st.jumpFrozen then
-    local fastUp = vy > C.JUMP_FREEZE_VY
-    local airborne = st.targetAirborne or vy > C.JUMP_FREEZE_VY * 1.6
-    local notStairs = vy > C.JUMP_FREEZE_STAIR_VY
-    if fastUp and airborne and notStairs then
-      st.jumpFrozen = true
-      st.jumpFreezeT = 0
-      st.floorRootY = rootY
-      st.jumpPeakRootY = rootY
-      st.floorY = base.Y
-    end
-  end
-
-  if st.jumpFrozen and st.floorY then
-    return Vector3.new(base.X, st.floorY, base.Z)
-  end
-  return base
 end
 
 local function targetAlive(char)
@@ -1714,10 +1569,6 @@ local function resetPrediction()
   st.wander:reset(); st.style:reset()
   st.approachProgress = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
-  st.rigHeadOff = nil; st.rigTorsoOff = nil
-  st.quiet = 0; st.quietT = 0
-  st.slowReactT = 0; st.prevTargetSpeed = 0
-  clearJumpFreeze()
   Vis.guardFrame = -1; Vis.guardOk = true
 end
 
@@ -1742,10 +1593,6 @@ local function dropTarget()
   st.wander:reset(); st.style:reset()
   st.approachProgress = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
-  st.rigHeadOff = nil; st.rigTorsoOff = nil
-  st.quiet = 0; st.quietT = 0
-  st.slowReactT = 0; st.prevTargetSpeed = 0
-  clearJumpFreeze()
   Vis.guardFrame = -1; Vis.guardOk = true
 end
 
@@ -1754,6 +1601,7 @@ local function acquireTarget(chosen, wasExisting)
   st.targetWorldD = chosen.wd
   resetPrediction()
   aimStates[chosen.char] = nil
+  st.aimPointFrozen = false; st.aimPointReevalT = 0
   st.targetAirborne = false; st.airTShift = 0
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.boost = 0; st.rest = 0; st.restT = 0; st.wasRest = false
@@ -2228,11 +2076,7 @@ local function computeLead(dt, rootPos)
   local pvx, pvz = lateralizeVel(st.predVx, st.predVz)
   local vmag = math.sqrt(pvx * pvx + pvz * pvz)
   local py = 0
-  if st.jumpFrozen then
-    py = 0
-  elseif st.targetAirborne and st.predVy < 0 then
-    py = clamp(st.predVy * C.AIR_LEAD_FALL, -C.AIR_Y_MAX, 0)
-  end
+  if st.targetAirborne and st.predVy < 0 then py = clamp(st.predVy * C.AIR_LEAD_FALL, -C.AIR_Y_MAX, 0) end
 
   local gVel = smoothstep(C.PRED_V0, C.PRED_V1, vmag)
   local gDir = smoothstep(C.PRED_CONSIST_GATE0, C.PRED_CONSIST_GATE1, st.predictability)
@@ -2295,7 +2139,7 @@ local function updateAmbush(dt, rootPos, baseY, dist)
   elseif st.ambCd <= 0 and sp > C.AMB_MIN_SPEED and dist > C.AMB_MIN_DIST
          and st.predictability > C.AMB_MIN_PRED and st.lockAge > C.AMB_MIN_LOCK
          and st.evState == "in" and st.rest < 0.2 and st.fovG < 0.2 and st.userMoveInf < 0.2
-         and not st.hidden and not st.jumpFrozen then
+         and not st.hidden then
     local leadT = clamp(C.AMB_T0 + dist * C.AMB_T1, C.AMB_T0, C.AMB_TMAX)
     local origin = Vector3.new(rootPos.X, baseY, rootPos.Z)
     local vec = Vector3.new(lvx * leadT, 0, lvz * leadT)
@@ -2384,37 +2228,6 @@ local function updateOvershootDetection(errX, errY, dt)
   return 1.0
 end
 
--- [v11.0.6] quietud
-local function updateQuiet(dt)
-  if not C.SETTLE_QUIET_ENABLE then st.quiet = 0; st.quietT = 0; return end
-  local eMag = vlen(st.lastErrX or 0, st.lastErrY or 0)
-  local tv = st.enemySpeedSmooth or 0
-  local ok = eMag <= C.SETTLE_QUIET_ERR and tv <= C.SETTLE_QUIET_VEL
-             and st.userMoveInf < 0.10 and st.fovG < 0.15
-             and st.evState == "in" and not st.targetAirborne
-             and st.lockAge > C.AIM_START_LOCK_T
-  if ok then st.quietT = st.quietT + dt else st.quietT = 0 end
-  local want = (st.quietT >= C.SETTLE_QUIET_HOLD) and 1 or 0
-  st.quiet = expDecay(st.quiet, want,
-    want > st.quiet and C.SETTLE_QUIET_TAU_IN or C.SETTLE_QUIET_TAU_OUT, dt)
-  if st.quiet < 0.002 then st.quiet = 0 end
-end
-
--- [v11.0.6] reacción al salir de quietud
-local function updateSlowReact(dt)
-  if not C.SLOW_REACT_ENABLE then st.slowReactT = 0; return end
-  if st.slowReactT > 0 then st.slowReactT = st.slowReactT - dt end
-  local sp = st.enemySpeedSmooth or 0
-  local prev = st.prevTargetSpeed or 0
-  local started = prev < C.SLOW_REACT_VEL_MIN and sp >= C.SLOW_REACT_VEL_MIN
-  local eMag = vlen(st.lastErrX or 0, st.lastErrY or 0)
-  local leftQuiet = st.quiet > 0.5 and eMag > C.SETTLE_QUIET_ERR * C.SLOW_REACT_ERR_MULT
-  if (started or leftQuiet) and sp <= C.SLOW_REACT_VEL_MAX and st.slowReactT <= 0 then
-    st.slowReactT = rRange(C.SLOW_REACT_DELAY_MIN, C.SLOW_REACT_DELAY_MAX)
-  end
-  st.prevTargetSpeed = sp
-end
-
 local function computeAim(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then
@@ -2442,9 +2255,6 @@ local function computeAim(char, dt)
   end
   updatePred(dt)
 
-  -- [v11.0.6] piso imaginario antes de visibilidad y lead
-  base = updateJumpFreeze(root, base, dt)
-
   local vis, altPos = Vis.modelVisible(char, base, true)
   if not vis then
     st.hiddenT = st.hiddenT + dt
@@ -2458,7 +2268,7 @@ local function computeAim(char, dt)
     end
   else
     st.hiddenT = 0
-    if altPos and altPos ~= base and not st.jumpFrozen then base = altPos end
+    if altPos and altPos ~= base then base = altPos end
   end
   st.aimVisible = vis
 
@@ -2481,17 +2291,10 @@ local function computeAim(char, dt)
     world = worldT:Lerp(Vector3.new(st.ambPos.X, base.Y, st.ambPos.Z), st.ambW)
   end
 
-  local startLocked = st.lockAge < C.AIM_START_LOCK_T
-  if C.AIM_BIAS_ENABLE and st.userHold <= 0 and not startLocked then
-    local bs = aimBiasScale() * lerp(1, C.SETTLE_QUIET_BIAS, st.quiet)
+  if C.AIM_BIAS_ENABLE and st.userHold <= 0 then
+    local bs = aimBiasScale()
     world = world + camera.CFrame.RightVector * (st.aimBiasX * bs)
                   + camera.CFrame.UpVector    * (st.aimBiasY * bs)
-  end
-
-  -- [v11.0.6] durante el piso imaginario la Y del mundo NO sube
-  if st.jumpFrozen and st.floorY then
-    local fy = st.floorY + (world.Y - base.Y)
-    world = Vector3.new(world.X, math.min(fy, st.floorY), world.Z)
   end
 
   local sp = camera:WorldToViewportPoint(world)
@@ -2521,10 +2324,9 @@ local function computeAim(char, dt)
   st.hidden = false
   st.looseT = st.looseT + dt
   local loose = 0
-  if st.targetWorldD > 1 and not startLocked then
+  if st.targetWorldD > 1 then
     local pxs = camera.ViewportSize.Y / (2 * st.targetWorldD * math.tan(math.rad(camera.FieldOfView) * 0.5))
     loose = C.LOOSE_FRAC * clamp(2 * pxs, 3, 80)
-    loose = loose * lerp(1, C.SETTLE_QUIET_LOOSE, st.quiet)
   end
   local lx = fbm1(st.looseT * C.LOOSE_FREQ, 720, 2) * loose
   local ly = fbm1(st.looseT * C.LOOSE_FREQ * 0.83, 721, 2) * loose * 0.7
@@ -2585,7 +2387,7 @@ local function updateNudge(dt, latX, latZ, vffx, vffy, busy)
       st.nudgePending = false
     elseif st.nudgeDelay <= 0 then
       local vm = vlen(vffx, vffy)
-      if vm > 5 and flickLandOk() and st.quiet < 0.5 then
+      if vm > 5 and flickLandOk() then
         local D = clamp(vm * C.NUDGE_T, C.NUDGE_MIN_PX, C.NUDGE_MAX_PX)
         st.nudge = newImpulse(vffx / vm * D, vffy / vm * D, C.NUDGE_DUR, C.NUDGE_DUR, 0)
       end
@@ -2622,7 +2424,6 @@ local function startJump(errX, errY, vffx, vffy, axisX, axisY)
   end
   local dx = (lx + vffx * C.JUMP_LEAD * T) * C.JUMP_LAND
   local dy = (ly + vffy * C.JUMP_LEAD * T) * C.JUMP_LAND * C.JUMP_Y_SCALE
-  if st.jumpFrozen and dy < 0 then dy = dy * C.JUMP_FREEZE_UP_KILL end
   local arc = vlen(dx, dy) * C.JUMP_ARC * (st.arcBias >= 0 and 1 or -1) * rRange(0.5, 1.0)
   st.jump = newImpulse(dx, dy, T / axisX, T * rRange(1.0, C.JUMP_Y_SLOW) / axisY, arc)
   return true
@@ -2663,8 +2464,6 @@ end
 local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
   local m = vlen(fx, fy)
   if m < 0.0005 then return 0, 0 end
-  local q = st.quiet or 0
-  local startLocked = st.lockAge < C.AIM_START_LOCK_T
 
   if C.SHAPE_ENABLE then
     local pxAmt = lerp(C.STYLE_PX_NEAR, C.STYLE_PX_FAR,
@@ -2675,13 +2474,9 @@ local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
     local sp = st.enemySpeedSmooth or 0
     pxAmt = pxAmt * lerp(1.0, C.STYLE_MOVE_REDUCE, smoothstep(10, 28, sp))
     pxAmt = pxAmt * startupMod
-    pxAmt = pxAmt * lerp(1, C.SETTLE_QUIET_STYLE, q)
-    if startLocked then pxAmt = 0 end
-    if pxAmt > 0.0005 then
-      local ox, oy = st.style:step(dt, fx, fy, pxAmt)
-      fx = fx + ox
-      fy = fy + oy
-    end
+    local ox, oy = st.style:step(dt, fx, fy, pxAmt)
+    fx = fx + ox
+    fy = fy + oy
   end
 
   local d2 = st.targetWorldD or 60
@@ -2690,12 +2485,8 @@ local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
   local trAmp = C.TREMOR_AMP_PX * lerp(C.TREMOR_FAR_MULT, C.TREMOR_NEAR_MULT, nearT)
                 * lerp(1.0, C.TREMOR_MOVE_REDUCE, smoothstep(10, 28, sp2))
                 * startupMod * friendMod
-  trAmp = trAmp * lerp(1, C.SETTLE_QUIET_TREMOR, q)
-  if startLocked then trAmp = 0 end
-  if trAmp > 0.0005 then
-    fx = fx + st.tremorX:step(0) * trAmp
-    fy = fy + st.tremorY:step(0) * trAmp * 0.85
-  end
+  fx = fx + st.tremorX:step(0) * trAmp
+  fy = fy + st.tremorY:step(0) * trAmp * 0.85
 
   local fm = vlen(fx, fy)
   if fm > budget and fm > 0.0005 then
@@ -2770,15 +2561,15 @@ local function solve(cursor, aimX, aimY, dt)
   local moving = tv > C.REST_VEL * 1.5
 
   local startupMod = st.startupMod
-  local startLocked = st.lockAge < C.AIM_START_LOCK_T
   local budget = computeBudget(eMag, startupMod)
 
   local reEngageMul, reIX, reIY = 1, 0, 0
-  if C.REENTRY_ENABLE and not startLocked then
+  if C.REENTRY_ENABLE then
     reEngageMul, reIX, reIY = st.reentry:step(dt, errX, errY, eMag, budget)
   end
   local reBusy = C.REENTRY_ENABLE and st.reentry:busy()
 
+  -- [v11.0.4] si el re-entry va a empujar contra una pared real, se recorta
   if (reIX ~= 0 or reIY ~= 0) and not flickLandOk() then
     reIX = reIX * C.FLICK_GUARD_REENTRY
     reIY = reIY * C.FLICK_GUARD_REENTRY
@@ -2786,9 +2577,6 @@ local function solve(cursor, aimX, aimY, dt)
 
   updateAssist(dt)
   local engage = st.assistK * (1 - st.userMoveInf) * startupMod * reEngageMul
-
-  local slowK = 1
-  if st.slowReactT > 0 then slowK = C.SLOW_REACT_SCALE end
 
   local busy = st.userMoveInf > 0.35 or engage < 0.05
   local fovBusy = st.fovG > 0.25
@@ -2863,13 +2651,14 @@ local function solve(cursor, aimX, aimY, dt)
 
   if (busy or fovBusy) and st.evState ~= "jump" then st.evState = "in" end
 
+  -- [v11.0.4] no entrar en reacción si el flick caería tras una pared real
   if startEvent and st.evState == "in" and not busy and not fovBusy and not reBusy
-     and not startLocked and flickLandOk() then
+     and flickLandOk() then
     st.evState = "wait"; st.evTimer = reactDelay(false)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
 
-  local canJump = startupMod > C.AIM_START_JUMP_MOD and not reBusy and not startLocked
+  local canJump = startupMod > 0.80 and not reBusy
 
   if st.evState == "jump" and st.jump then
     if st.userMoveInf > 0.5 or not canJump then
@@ -2901,6 +2690,7 @@ local function solve(cursor, aimX, aimY, dt)
       st.evTimer = st.evTimer - dt
       if st.evTimer <= 0 then
         if canJump and eMag > C.JUMP_MIN_PX and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 then
+          -- [v11.0.4] guard de pared real antes de comprometer el flick
           if jumpWallOk() and flickLandOk() then
             if startJump(errX, errY, vffx, vffy, axisMulX, axisMulY) then
               st.evState = "jump"
@@ -2929,7 +2719,7 @@ local function solve(cursor, aimX, aimY, dt)
   st.prevRawE = rawE
 
   local pulseX, pulseY = 0, 0
-  if C.PULSE_ENABLE and startupMod > 0.85 and not reBusy and not startLocked then
+  if C.PULSE_ENABLE and startupMod > 0.85 and not reBusy then
     if st.pulse then
       pulseX, pulseY = stepImpulse(st.pulse, dt)
       if st.pulse.done then st.pulse = nil end
@@ -2939,7 +2729,7 @@ local function solve(cursor, aimX, aimY, dt)
         st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX)
         if st.evState == "in" and st.rest < 0.3 and engage > 0.4 and st.userMoveInf < 0.05 and st.fovG < 0.25
            and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 5
-           and st.quiet < 0.5 and flickLandOk() then
+           and flickLandOk() then
           local pmx, pmy = pendingMouse()
           local lx, ly = errX - pmx * st.sensX, errY - pmy * st.sensY
           local m = C.PULSE_GAIN * rRange(0.7, 1.3)
@@ -2952,7 +2742,7 @@ local function solve(cursor, aimX, aimY, dt)
   end
 
   local nvx, nvy = 0, 0
-  if C.NUDGE_ENABLE and not busy and not reBusy and not startLocked then
+  if C.NUDGE_ENABLE and not busy and not reBusy then
     nvx, nvy = updateNudge(dt, ffLatX, ffLatZ, vffx, vffy, busy)
   end
 
@@ -2981,28 +2771,18 @@ local function solve(cursor, aimX, aimY, dt)
   local distMul = distanceScale()
   local enemyMul = enemySpeedMult()
 
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * enemyMul * friendMod * overshootMod * slowK
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * enemyMul * friendMod * overshootMod
   local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * enemyMul * friendMod * startupMod
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
   local kyMul = lerp(1, C.FOV_Y_SCALE, st.fovG)
-
-  local startVert = 1
-  if st.lockAge < C.AIM_START_VERT_T then
-    local t = clamp(st.lockAge / C.AIM_START_VERT_T, 0, 1)
-    startVert = lerp(C.AIM_START_VERT_MIN, 1.0, t * t * (3 - 2 * t))
-  end
-
-  local upMul = C.UP_GAIN_BASE
+  local upMul = 1
   if errY < 0 then
-    upMul = upMul * lerp(C.LOCK_Y_UP_MIN, 1, smoothstep(0.1, C.LOCK_Y_UP_T, st.lockAge))
-    upMul = upMul * startVert
+    upMul = lerp(C.LOCK_Y_UP_MIN, 1, smoothstep(0.1, C.LOCK_Y_UP_T, st.lockAge))
     if st.targetAirborne and st.predVy > 4 then upMul = upMul * C.AIR_UP_Y_SCALE end
-    if st.jumpFrozen then upMul = upMul * C.JUMP_FREEZE_UP_KILL end
   end
   local yAsync = lerp(C.Y_ASYNC_MIN, 1, 1 - smoothstep(0.3, 1.2, math.abs(errX) / halfW))
   local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync
-  yMul = yMul * lerp(1, startVert, 0.5)
 
   if st.userHold > 0 then
     local relief = lerp(C.USER_FORCE_MULT, 1.0, 1 - clamp(st.userHold / C.USER_HOLD_TIME, 0, 1))
@@ -3092,11 +2872,9 @@ local function solve(cursor, aimX, aimY, dt)
       six, siy = six * s, siy * s
     end
     local restMul = (st.rest > 0.5) and C.SACC_REST_REDUCE or 1
-    restMul = restMul * lerp(1, 0, st.quiet)
     fx = fx + six * restMul * startupMod * friendMod
     fy = fy + siy * restMul * startupMod * friendMod
-    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.15
-       and not startLocked and st.quiet < 0.5 and flickLandOk() then
+    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.15 and flickLandOk() then
       local chance = clamp(eMag / 34, 0.12, 0.85)
       if rnd() < chance then
         st.sacc:fire(errX, errY, eMag, math.max(budget - vlen(fx, fy), 0))
@@ -3113,13 +2891,10 @@ local function solve(cursor, aimX, aimY, dt)
   fx = fx + reIX * startupMod * friendMod
   fy = fy + reIY * startupMod * friendMod
 
-  if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving and not reBusy and not startLocked then
+  if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving and not reBusy then
     local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
-    ms = ms * lerp(1, C.SETTLE_QUIET_MICRO, st.quiet)
-    if ms > 0.0005 then
-      fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65 * friendMod * startupMod
-      fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms * friendMod * startupMod
-    end
+    fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65 * friendMod * startupMod
+    fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms * friendMod * startupMod
   end
 
   if st.tpActive > 0.01 then
@@ -3156,24 +2931,6 @@ local function solve(cursor, aimX, aimY, dt)
   if C.ASYM_ENABLE and C.ASYM_APPLY_DELAYS and not reBusy then
     st.asym:push(fx, fy)
     fx, fy = st.asym:pop()
-  end
-
-  -- [v11.0.6] quietud: drenar residual, quedarse clavado
-  if C.SETTLE_QUIET_ENABLE and st.quiet > 0.01 then
-    local q = st.quiet * (1 - clamp(eMag / C.SETTLE_QUIET_ERR, 0, 1))
-    if q > 0 then
-      local keep = 1 - q
-      st.vx = st.vx * keep; st.vy = st.vy * keep
-      fx = fx * keep; fy = fy * keep
-      st.outX = st.outX * keep; st.outY = st.outY * keep
-    end
-  end
-
-  -- [v11.0.6] piso imaginario: nada de subir
-  if st.jumpFrozen and fy < 0 then
-    fy = fy * C.JUMP_FREEZE_UP_KILL
-    st.vy = math.min(st.vy, 0)
-    st.outY = math.min(st.outY, 0)
   end
 
   fx = fx * startupMod
@@ -3235,8 +2992,6 @@ local function releaseAll()
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
   st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
-  st.quiet = 0; st.quietT = 0; st.slowReactT = 0
-  clearJumpFreeze()
   st.sacc:reset(); st.reentry:reset(); st.wander:reset(); st.style:reset()
 end
 
@@ -3263,10 +3018,6 @@ local function beginHold()
   st.boost = 0
   st.approachProgress = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
-  st.rigHeadOff = nil; st.rigTorsoOff = nil
-  st.quiet = 0; st.quietT = 0
-  st.slowReactT = 0; st.prevTargetSpeed = 0
-  clearJumpFreeze()
   Vis.guardFrame = -1; Vis.guardOk = true
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
   st.wander:reset(); st.style:reset()
@@ -3387,7 +3138,6 @@ local function step(dt)
       if sp.Z > 0 then
         local eMag0 = vlen(st.lastKnownAimScreenX - cursor.X, st.lastKnownAimScreenY - cursor.Y)
         stepHumanModules(dt, eMag0, st.startupMod)
-        updateQuiet(dt); updateSlowReact(dt)
         local fx, fy = solve(cursor, st.lastKnownAimScreenX, st.lastKnownAimScreenY, dt)
         sendMouseRelative(fx, fy)
         return
@@ -3404,7 +3154,6 @@ local function step(dt)
     if js > C.TP_JUMP_STUDS or js / math.max(dt, 0.001) > 100 then
       st.tpActive = 1.0
       st.tpIgnore = math.max(st.tpIgnore, C.TP_RESET_T)
-      clearJumpFreeze()
     end
   end
   st.lastTargetPos = curPos
@@ -3424,8 +3173,6 @@ local function step(dt)
 
   local eMag = vlen(ax - cursor.X, ay - cursor.Y)
   stepHumanModules(dt, eMag, st.startupMod)
-  updateQuiet(dt)
-  updateSlowReact(dt)
 
   local fx, fy = solve(cursor, ax, ay, dt)
   sendMouseRelative(fx, fy)
