@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "11.0.4" }
+local MY = { dead = false, conns = {}, version = "11.0.5" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -452,8 +452,8 @@ local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
   ASSIST_MODE = "Hybrid",
-  BASE_ASSIST = 2.90,
-  ASSIST_MOVE_V0 = 70.0,
+  BASE_ASSIST = 14.90,
+  ASSIST_MOVE_V0 = 172.0,
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
 
@@ -478,27 +478,21 @@ local C = {
   LOST_TRAIL_TAU = 0.13, LOST_TRAIL_END = 0.45, LOST_MAX_TRAVEL = 26.0,
   RELEASE_MAX_PIXELS = 18,
 
-  -- ==========================================================
-  -- [v11.0.4] PALO vs PARED REAL
-  -- Un poste tiene DOS dimensiones chicas (0.4 x 12 x 0.4).
-  -- Una pared tiene UNA chica y dos grandes (0.5 x 10 x 20).
-  -- ==========================================================
   POLE_BYPASS_ENABLE   = true,
-  POLE_MAX_THICK       = 1.10,   -- las 2 dims menores deben ser <= esto
-  POLE_MAX_VOLUME      = 40.0,   -- techo de volumen (no atravesar vigas grandes)
-  POLE_LATERAL_PROBE   = true,   -- confirmar que hay hueco al lado
-  POLE_LATERAL_DIST    = 2.2,    -- studs del sondeo lateral
-  POLE_LATERAL_UP      = 1.6,    -- studs del sondeo hacia arriba
-  POLE_RAY_BUDGET      = 10,     -- sondeos laterales por frame
-  POLE_MAX_HITS        = 4,      -- palos consecutivos máx a atravesar
-  POLE_NAME_HINTS      = true,   -- pistas por nombre (meshes)
+  POLE_MAX_THICK       = 1.10,
+  POLE_MAX_VOLUME      = 40.0,
+  POLE_LATERAL_PROBE   = true,
+  POLE_LATERAL_DIST    = 2.2,
+  POLE_LATERAL_UP      = 1.6,
+  POLE_RAY_BUDGET      = 10,
+  POLE_MAX_HITS        = 4,
+  POLE_NAME_HINTS      = true,
   VIS_MAX_STEPS        = 10,
 
-  -- [v11.0.4] guard de pared para flick / reacción / pulse / saccade
   FLICK_WALL_GUARD     = true,
-  FLICK_GUARD_HORIZON  = 0.16,   -- segundos que proyecta hacia adelante
+  FLICK_GUARD_HORIZON  = 0.16,
   FLICK_GUARD_BLOCK_T  = 0.22,
-  FLICK_GUARD_REENTRY  = 0.25,   -- escala de los pulsos de re-entry si está bloqueado
+  FLICK_GUARD_REENTRY  = 0.25,
 
   SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.01, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 2.0, KEEP_BONUS = 1.0, SCORE_DIST_W = 0.03,
@@ -528,17 +522,29 @@ local C = {
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
 
+  -- ==========================================================
+  -- [v11.0.5] AIM POINT MANUAL
+  -- El punto vertical donde se apunta dentro del cuerpo ya NO varía
+  -- solo con ruido. El usuario lo controla moviendo el mouse arriba/
+  -- abajo mientras apunta, y se queda fijo donde el usuario lo deje.
+  -- ZONE_T_MIN/MAX siguen acotando el rango (cabeza..torso, nunca
+  -- piernas/pies), igual que antes.
+  -- ==========================================================
   ZONE_T_MIN        = 0.10,
   ZONE_T_MAX        = 0.48,
   ZONE_T_HARD_MAX   = 0.60,
 
-  AIMPOINT_DEADZONE_ENABLE = true,
-  AIMPOINT_DEADZONE_PX     = 14.0,
-  AIMPOINT_REEVAL_TIME     = 0.9,
-  AIMPOINT_UNFREEZE_MULT   = 2.2,
+  -- [v11.0.5] sensibilidad del control manual del aim point
+  -- mouseDeltaY > 0 = usuario mueve el mouse hacia ABAJO en pantalla
+  -- Un mouseDeltaY positivo baja el punto de aim (hacia el torso);
+  -- uno negativo (mouse arriba) lo sube (hacia la cabeza).
+  MANUAL_AIMPOINT_ENABLE   = true,
+  MANUAL_AIMPOINT_GAIN     = 0.00085, -- cuánto cambia zoneT por cada px de mouse
+  MANUAL_AIMPOINT_DEADZONE = 1.5,     -- px de mouse por debajo del cual no cuenta (evita drift por ruido)
+  MANUAL_AIMPOINT_TAU      = 0.045,   -- suavizado de la respuesta (no es snap instantáneo)
 
   ZONE_T_FIRST_MIN = 0.10, ZONE_NO_HEAD_T = 0.4,
-  ZONE_FREQ = 0.50, ZONE_TAU = 0.18, AIM_LATERAL_VARY = 0.25, AIR_AIM_T_SHIFT = 0.12,
+  AIM_LATERAL_VARY = 0.25, AIR_AIM_T_SHIFT = 0.12,
   BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.06, LOOSE_FREQ = 0.22, MICRO_AMP = 0.06,
 
   ZONE_IN = 0.7, ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 2.0, JUMP_MIN_PX = 26.0,
@@ -725,6 +731,21 @@ local C = {
   ASYM_APPLY_DELAYS = true,
 
   LEGACY_ARC_MULT   = 0.0,
+
+  -- ==========================================================
+  -- [v11.0.5] PREDICCIÓN DEL MOVIMIENTO PROPIO (paralaje)
+  -- Compensa el desplazamiento del propio jugador (caminar, strafear,
+  -- saltar, caer) proyectando SU velocidad real a un offset de pantalla.
+  -- No hay detector de "salto": solo se sigue la velocidad vertical real
+  -- de HumanoidRootPart frame a frame, continuamente.
+  -- ==========================================================
+  SELF_MOTION_ENABLE     = true,
+  SELF_MOTION_TAU        = 0.055,  -- suavizado de MI velocidad propia
+  SELF_MOTION_GAIN       = 0.85,   -- cuánto se compensa (1.0 = compensación completa)
+  SELF_MOTION_Y_GAIN     = 0.90,   -- ganancia aparte para el eje vertical (saltos/caídas)
+  SELF_MOTION_MAX_PX     = 46.0,   -- techo del offset de compensación, en píxeles
+  SELF_MOTION_MIN_DIST   = 2.0,    -- distancia mínima al objetivo (studs) para que aplique
+  SELF_MOTION_FADE_FAR   = 300.0,  -- a partir de esta distancia, se atenúa (paralaje es menor de lejos)
 }
 
 local st = {
@@ -747,7 +768,10 @@ local st = {
   hidden = false, hiddenT = 0, wasHidden = false, aimVisible = true, hideStart = 0,
   looseT = rnd() * 100, humanT = rnd() * 100, arcBias = 0.5,
 
-  aimPointFrozen = false, aimPointReevalT = 0,
+  -- [v11.0.5] estado del propio movimiento del jugador
+  selfInit = false, selfLastPos = nil, selfLastT = 0,
+  selfVX = 0, selfVY = 0, selfVZ = 0,
+  selfOffX = 0, selfOffY = 0,
 
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
   evState = "in", evTimer = 0, evRetries = 0, waitPull = 0.2, waitFF = 0.2, jumpBlockT = 0,
@@ -981,6 +1005,34 @@ local function updateSrc(dt)
   end
 end
 
+-- ============================================================
+-- [v11.0.5] PROPIO MOVIMIENTO DEL JUGADOR
+-- Lee posición/velocidad de MI HumanoidRootPart cada frame.
+-- No hay detector de salto: la velocidad Y ya sube al saltar y baja
+-- al caer por sí sola, siguiéndola en continuo es suficiente.
+-- ============================================================
+local function updateSelfMotion(dt)
+  if not C.SELF_MOTION_ENABLE then
+    st.selfVX, st.selfVY, st.selfVZ = 0, 0, 0
+    return
+  end
+  local ch = player.Character
+  local root = ch and ch:FindFirstChild("HumanoidRootPart")
+  if not root then
+    st.selfInit = false
+    st.selfVX, st.selfVY, st.selfVZ = 0, 0, 0
+    return
+  end
+  -- Usar la velocidad física directa es más preciso y no necesita
+  -- diferenciar posiciones entre frames (menos ruido que derivar manualmente)
+  local av = root.AssemblyLinearVelocity
+  local tau = C.SELF_MOTION_TAU
+  st.selfVX = expDecay(st.selfVX, av.X, tau, dt)
+  st.selfVY = expDecay(st.selfVY, av.Y, tau, dt)
+  st.selfVZ = expDecay(st.selfVZ, av.Z, tau, dt)
+  st.selfInit = true
+end
+
 local function getCursor()
   local vp = camera.ViewportSize
   return Vector2.new(vp.X * 0.5 + C.CENTER_X, vp.Y * 0.5 + C.CENTER_Y)
@@ -1111,7 +1163,7 @@ local function updateFov(dt)
 end
 
 -- ============================================================
--- VIS  [v11.0.4] palo vs pared real
+-- VIS  palo vs pared real
 -- ============================================================
 local Vis = {
   cache = setmetatable({}, {__mode = "k"}), budget = 0, rp = nil, rpWall = nil,
@@ -1125,7 +1177,6 @@ local function isCharacterPart(inst)
   return nil
 end
 
--- clasificador: dos dimensiones chicas => palo / reja / tubo
 local thinCache = setmetatable({}, {__mode = "k"})
 local POLE_WORDS = {
   "pole", "post", "picket", "rail", "pipe", "lamp", "antenna",
@@ -1194,7 +1245,6 @@ function Vis.beginFrame()
   Vis.camPos = camera.CFrame.Position
 end
 
--- ¿hay hueco al lado del palo? (si sí, no es una pared de verdad)
 local function poleClear(origin, target, model, rp)
   if not C.POLE_LATERAL_PROBE then return true end
   if Vis.poleBudget <= 0 then return true end
@@ -1249,7 +1299,6 @@ function Vis.line(origin, target, model)
       pos = res.Position + (rem / dist) * 0.05
     elseif C.POLE_BYPASS_ENABLE and poleHits < C.POLE_MAX_HITS
            and isThinPart(inst) and poleClear(pos, target, model, rp) then
-      -- es un palo, no una pared: se ignora y se sigue
       poleHits = poleHits + 1
       if not ex then ex = {} for i = 1, #Vis.baseEx do ex[i] = Vis.baseEx[i] end end
       table.insert(ex, inst)
@@ -1342,10 +1391,6 @@ function Vis.wallDist(char, origin, vec)
   return nil
 end
 
--- ============================================================
--- [v11.0.4] ¿el flick va a caer detrás de una pared REAL?
--- Se cachea una vez por frame. Los palos NO bloquean.
--- ============================================================
 local function flickLandOk()
   if not C.FLICK_WALL_GUARD then return true end
   if Vis.guardFrame == Vis.frame then return Vis.guardOk end
@@ -1423,10 +1468,12 @@ end
 
 local aimStates = setmetatable({}, {__mode = "k"})
 
+-- [v11.0.5] el zoneT inicial arranca en el centro del rango permitido
+-- (ya no en un valor aleatorio): el usuario decide desde ahí con el mouse.
 local function getAimState(char)
   local s = aimStates[char]
   if not s then
-    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(C.ZONE_T_MIN, C.ZONE_T_MAX) }
+    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = (C.ZONE_T_MIN + C.ZONE_T_MAX) * 0.5 }
     aimStates[char] = s
   end
   return s
@@ -1461,6 +1508,13 @@ local function clampToBody(char, pos)
   return Vector3.new(rp.X + dx, y, rp.Z + dz)
 end
 
+-- ============================================================
+-- [v11.0.5] AIM POINT MANUAL
+-- El punto vertical (zoneT) ya no varía por ruido automático. Se
+-- mantiene fijo salvo que el usuario mueva el mouse mientras apunta:
+-- ese movimiento vertical desplaza zoneT dentro del rango permitido
+-- (cabeza..torso) y se queda ahí hasta el próximo ajuste del usuario.
+-- ============================================================
 local function computeAimWorld(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
@@ -1470,47 +1524,37 @@ local function computeAimWorld(char, dt)
   local topY = (head and head.Position.Y or root.Position.Y + 2.0) + 0.3
   local botY = root.Position.Y - 2.5
 
-  local wantReeval = true
-  if C.AIMPOINT_DEADZONE_ENABLE then
-    local lastEMag = vlen(st.lastErrX or 0, st.lastErrY or 0)
-    st.aimPointReevalT = (st.aimPointReevalT or 0) - dt
-    if lastEMag <= C.AIMPOINT_DEADZONE_PX then
-      st.aimPointFrozen = true
-      if st.aimPointReevalT <= 0 then
-        wantReeval = true
-        st.aimPointReevalT = C.AIMPOINT_REEVAL_TIME
-      else
-        wantReeval = false
-      end
-    elseif lastEMag > C.AIMPOINT_DEADZONE_PX * C.AIMPOINT_UNFREEZE_MULT then
-      st.aimPointFrozen = false
-      wantReeval = true
-      st.aimPointReevalT = C.AIMPOINT_REEVAL_TIME
-    else
-      wantReeval = not st.aimPointFrozen
-    end
-  end
-
-  local tgt = s.zoneT
-  if wantReeval then
-    local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
-    tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
-    if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
-  end
-
   local freeze = C.USER_FREEZE_ZONE and (st.userHold > 0 or st.userYHold > 0)
-  if not freeze and wantReeval then
-    s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
+
+  if C.MANUAL_AIMPOINT_ENABLE then
+    -- Control manual: el movimiento vertical REAL del mouse del usuario
+    -- (st.mouseDeltaY, ya separado del aim-assist por Sep) ajusta zoneT.
+    -- Sin input del usuario, zoneT no se mueve ni un poco (persiste tal
+    -- cual quedó la vez anterior). El primer instante de un lock nuevo
+    -- (ZONE_NO_HEAD_T) sigue empujando hacia la cabeza como antes.
+    local dy = st.mouseDeltaY or 0
+    if math.abs(dy) > C.MANUAL_AIMPOINT_DEADZONE then
+      -- mouse hacia abajo (dy>0) baja el punto (zoneT sube hacia el torso);
+      -- mouse hacia arriba (dy<0) sube el punto (zoneT baja hacia la cabeza)
+      local delta = dy * C.MANUAL_AIMPOINT_GAIN
+      local tgt = clamp(s.zoneT + delta, C.ZONE_T_MIN, C.ZONE_T_MAX)
+      s.zoneT = expDecay(s.zoneT, tgt, C.MANUAL_AIMPOINT_TAU, dt)
+    end
+    if st.lockAge < C.ZONE_NO_HEAD_T then
+      s.zoneT = math.max(s.zoneT, C.ZONE_T_FIRST_MIN)
+    end
+  else
+    -- (ruta legacy, solo si se desactiva el control manual)
+    local v = clamp(fbm1(s.noiseT * 0.5, 400 + s.seed, 2) * 2.2, -1, 1)
+    local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
+    if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
+    if not freeze then s.zoneT = expDecay(s.zoneT, tgt, 0.18, dt) end
   end
 
   local t = clamp(s.zoneT + st.airTShift, 0.0, C.ZONE_T_HARD_MAX)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
-  if freeze then
-    lat = 0
-  elseif C.AIMPOINT_DEADZONE_ENABLE and st.aimPointFrozen then
-    lat = lat * 0.25
-  end
+  if freeze then lat = 0 end
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
   return clampToBody(char, Vector3.new(p.X, y, p.Z))
 end
@@ -1568,7 +1612,6 @@ local function resetPrediction()
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
   st.wander:reset(); st.style:reset()
   st.approachProgress = 0
-  st.aimPointFrozen = false; st.aimPointReevalT = 0
   Vis.guardFrame = -1; Vis.guardOk = true
 end
 
@@ -1592,7 +1635,6 @@ local function dropTarget()
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
   st.wander:reset(); st.style:reset()
   st.approachProgress = 0
-  st.aimPointFrozen = false; st.aimPointReevalT = 0
   Vis.guardFrame = -1; Vis.guardOk = true
 end
 
@@ -1600,8 +1642,13 @@ local function acquireTarget(chosen, wasExisting)
   st.target = chosen.head; st.targetChar = chosen.char
   st.targetWorldD = chosen.wd
   resetPrediction()
-  aimStates[chosen.char] = nil
-  st.aimPointFrozen = false; st.aimPointReevalT = 0
+  -- [v11.0.5] IMPORTANTE: ya NO se borra aimStates[chosen.char] aquí.
+  -- Antes se reseteaba el estado del aim point (incluyendo zoneT) cada
+  -- vez que se adquiría el mismo target de nuevo (p.ej. al re-engancharlo
+  -- tras perderlo un instante), lo que hacía que el punto manual elegido
+  -- por el usuario se "olvidara". Ahora persiste por personaje mientras
+  -- siga vivo; solo se crea nuevo si el modelo cambia de verdad (ver
+  -- getAimState, que ya maneja la creación on-demand con weak table).
   st.targetAirborne = false; st.airTShift = 0
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.boost = 0; st.rest = 0; st.restT = 0; st.wasRest = false
@@ -2330,7 +2377,54 @@ local function computeAim(char, dt)
   end
   local lx = fbm1(st.looseT * C.LOOSE_FREQ, 720, 2) * loose
   local ly = fbm1(st.looseT * C.LOOSE_FREQ * 0.83, 721, 2) * loose * 0.7
-  st.aimScreenX, st.aimScreenY, st.aimInit = sp.X + lx, sp.Y + ly, true
+
+  -- ============================================================
+  -- [v11.0.5] COMPENSACIÓN POR MI PROPIO MOVIMIENTO (paralaje)
+  -- Si yo me desplazo (caminar, strafear, saltar, caer) mientras tengo
+  -- el aim enganchado, eso por sí solo mueve al objetivo en pantalla
+  -- aunque el objetivo esté quieto (paralaje). Esta compensación calcula
+  -- cuánto se desplazaría el objetivo en pantalla SOLO por mi propia
+  -- velocidad, y lo suma al punto de aim final en pantalla para que el
+  -- tracking no tenga que "correr detrás" de ese desplazamiento que en
+  -- realidad lo causo yo, no el enemigo.
+  -- No hay detector de salto: selfVY ya es mi velocidad vertical real
+  -- (sube al saltar, baja al caer) y se sigue en continuo.
+  -- ============================================================
+  local selfOffX, selfOffY = 0, 0
+  if C.SELF_MOTION_ENABLE and st.selfInit and st.targetWorldD and st.targetWorldD > C.SELF_MOTION_MIN_DIST then
+    local mc = player.Character
+    local mr = mc and mc:FindFirstChild("HumanoidRootPart")
+    if mr then
+      -- proyección simple de paralaje: desplazo un punto de prueba por
+      -- MI velocidad propia (en sentido contrario, porque si YO avanzo
+      -- hacia un punto fijo, ese punto se ve desplazarse hacia atrás
+      -- relativo a mí) y mido cuánto se movería en pantalla
+      local dtp = 0.05
+      local selfDelta = Vector3.new(st.selfVX, st.selfVY * C.SELF_MOTION_Y_GAIN, st.selfVZ) * dtp
+      -- Proyectar el aimWorld "desde" mi posición futura simulada
+      local futureCamOffset = -selfDelta -- si avanzo +X, el mundo se ve desplazado -X relativo a mí
+      local p0 = camera:WorldToViewportPoint(world)
+      local p1 = camera:WorldToViewportPoint(world + futureCamOffset)
+      if p0.Z > 0 and p1.Z > 0 then
+        local farFade = 1 - smoothstep(C.SELF_MOTION_FADE_FAR, C.SELF_MOTION_FADE_FAR * 2.2, st.targetWorldD)
+        local gain = C.SELF_MOTION_GAIN * farFade / dtp * dtp -- (se simplifica abajo, dtp se cancela)
+        selfOffX = (p1.X - p0.X) * C.SELF_MOTION_GAIN * farFade
+        selfOffY = (p1.Y - p0.Y) * C.SELF_MOTION_GAIN * farFade
+        local om2 = vlen(selfOffX, selfOffY)
+        if om2 > C.SELF_MOTION_MAX_PX then
+          local s2 = C.SELF_MOTION_MAX_PX / om2
+          selfOffX, selfOffY = selfOffX * s2, selfOffY * s2
+        end
+      end
+    end
+  end
+  -- Suavizado del offset para que no sea un salto frame-a-frame
+  st.selfOffX = expDecay(st.selfOffX, selfOffX, 0.04, dt)
+  st.selfOffY = expDecay(st.selfOffY, selfOffY, 0.04, dt)
+
+  st.aimScreenX = sp.X + lx + st.selfOffX
+  st.aimScreenY = sp.Y + ly + st.selfOffY
+  st.aimInit = true
   return st.aimScreenX, st.aimScreenY
 end
 
@@ -2569,7 +2663,6 @@ local function solve(cursor, aimX, aimY, dt)
   end
   local reBusy = C.REENTRY_ENABLE and st.reentry:busy()
 
-  -- [v11.0.4] si el re-entry va a empujar contra una pared real, se recorta
   if (reIX ~= 0 or reIY ~= 0) and not flickLandOk() then
     reIX = reIX * C.FLICK_GUARD_REENTRY
     reIY = reIY * C.FLICK_GUARD_REENTRY
@@ -2651,7 +2744,6 @@ local function solve(cursor, aimX, aimY, dt)
 
   if (busy or fovBusy) and st.evState ~= "jump" then st.evState = "in" end
 
-  -- [v11.0.4] no entrar en reacción si el flick caería tras una pared real
   if startEvent and st.evState == "in" and not busy and not fovBusy and not reBusy
      and flickLandOk() then
     st.evState = "wait"; st.evTimer = reactDelay(false)
@@ -2690,7 +2782,6 @@ local function solve(cursor, aimX, aimY, dt)
       st.evTimer = st.evTimer - dt
       if st.evTimer <= 0 then
         if canJump and eMag > C.JUMP_MIN_PX and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 then
-          -- [v11.0.4] guard de pared real antes de comprometer el flick
           if jumpWallOk() and flickLandOk() then
             if startJump(errX, errY, vffx, vffy, axisMulX, axisMulY) then
               st.evState = "jump"
@@ -3017,7 +3108,6 @@ local function beginHold()
   st.jump = nil; st.pulse = nil; st.nudge = nil
   st.boost = 0
   st.approachProgress = 0
-  st.aimPointFrozen = false; st.aimPointReevalT = 0
   Vis.guardFrame = -1; Vis.guardOk = true
   st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
   st.wander:reset(); st.style:reset()
@@ -3083,6 +3173,10 @@ local function step(dt)
   updateSens(dt)
   updateFov(dt)
   if not st.on or not player.Character then return end
+
+  -- [v11.0.5] seguir mi propio movimiento siempre, para que la
+  -- compensación de paralaje esté lista en el frame en que se necesite
+  updateSelfMotion(dt)
 
   if C.ANTI_RECOIL_ALWAYS_ON then
     updateAntiRecoil(dt)
