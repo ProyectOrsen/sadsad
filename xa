@@ -13,8 +13,6 @@ do
       for _, c in ipairs(old.conns) do pcall(function() c:Disconnect() end) end
     end
     if old.unbind then pcall(old.unbind) end
-    if old.gui then pcall(function() old.gui:Destroy() end) end
-    if old.hud then pcall(function() old.hud:Destroy() end) end
     _G.AA = nil
   end
   pcall(function() RunService:UnbindFromRenderStep("AA_Main") end)
@@ -27,7 +25,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "11.0.4" }
+local MY = { dead = false, conns = {}, version = "11.4.0" }
 _G.AA = MY
 _G.AA_Friends = _G.AA_Friends or {}
 
@@ -93,6 +91,21 @@ local function fbm1(t, seed, octaves)
   return sum / norm
 end
 
+local function impArea(a, dp) return 0.5 * a + (1 - a) / (dp + 1) end
+local function impCum(p, a, dp, A)
+  if p <= 0 then return 0 end
+  if p >= 1 then return 1 end
+  local acc
+  if p < a then
+    local s = p / a
+    acc = a * (s * s * s - 0.5 * s * s * s * s)
+  else
+    local q = (p - a) / (1 - a)
+    acc = 0.5 * a + (1 - a) * (1 - (1 - q) ^ (dp + 1)) / (dp + 1)
+  end
+  return acc / A
+end
+
 local friendCache = {}
 local friendPending = {}
 
@@ -150,306 +163,18 @@ table.insert(MY.conns, Players.PlayerRemoving:Connect(function(p)
   friendPending[p.UserId] = nil
 end))
 
--- ============================================================
--- WANDER (legacy)
--- ============================================================
-local Wander = {}
-do
-  function Wander.new()
-    return setmetatable({
-      nextT = 0, angCur = 0, angTgt = 0, magCur = 1, magTgt = 1, tau = 0.02,
-      bias = 0, biasTgt = 0, biasT = 0,
-    }, {__index = Wander})
-  end
-  function Wander:step(dt, intensity, angAmp, magAmp)
-    self.nextT = self.nextT - dt
-    if self.nextT <= 0 then
-      self.nextT = rRange(0.028, 0.095)
-      self.angTgt = rRange(-1, 1) * angAmp * intensity
-      self.magTgt = 1 + rRange(-1, 1) * magAmp * intensity
-      self.tau = rRange(0.012, 0.038)
-    end
-    self.biasT = self.biasT - dt
-    if self.biasT <= 0 then
-      self.biasT = rRange(0.18, 0.55)
-      self.bias = rRange(-0.35, 0.35)
-    end
-    self.angCur = expDecay(self.angCur, self.angTgt + self.bias * angAmp * 0.4, self.tau, dt)
-    self.magCur = expDecay(self.magCur, self.magTgt, self.tau * 1.3, dt)
-    return self.angCur, self.magCur
-  end
-  function Wander:reset()
-    self.angCur, self.angTgt = 0, 0
-    self.magCur, self.magTgt = 1, 1
-    self.nextT = 0; self.bias = 0; self.biasT = 0
-  end
-end
-
-local Tremor = {}
-do
-  function Tremor.new()
-    return setmetatable({
-      t = rnd() * 500,
-      f1 = rRange(7.5, 12.5), f2 = rRange(13.0, 21.0), f3 = rRange(2.1, 4.4),
-      p1 = rnd() * 6.28, p2 = rnd() * 6.28, p3 = rnd() * 6.28,
-      amp = rRange(0.55, 1.0),
-    }, {__index = Tremor})
-  end
-  function Tremor:step(dt)
-    self.t = self.t + dt
-    local a = math.sin(self.t * self.f1 * 6.283 + self.p1) * 0.5
-    local b = math.sin(self.t * self.f2 * 6.283 + self.p2) * 0.28
-    local c = math.sin(self.t * self.f3 * 6.283 + self.p3) * 0.42
-    return (a + b + c) * self.amp
-  end
-end
-
-local Saccade = {}
-do
-  function Saccade.new()
-    return setmetatable({
-      active = false, dx = 0, dy = 0, t = 0, dur = 0, attack = 0, peak = 0,
-      cooldown = rRange(0.03, 0.11), prevOutX = 0, prevOutY = 0,
-      shape = 1, asymX = 1, asymY = 1,
-    }, {__index = Saccade})
-  end
-  function Saccade:fire(errX, errY, eMag, maxMag)
-    if eMag < 0.4 or maxMag <= 0.05 then return end
-    self.active = true
-    self.t = 0
-    self.shape = RNG:NextInteger(1, 4)
-    self.dur = rRange(0.05, 0.13)
-    self.attack = self.dur * rRange(0.20, 0.45)
-    local nx, ny = errX / eMag, errY / eMag
-    local dirX = nx + rRange(-0.40, 0.40) * 0.6
-    local dirY = ny + rRange(-0.40, 0.40) * 0.6
-    local dm = vlen(dirX, dirY)
-    if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
-    local mag = math.min(eMag * rRange(0.16, 0.34), maxMag)
-    self.asymX = rRange(0.82, 1.18)
-    self.asymY = rRange(0.82, 1.18)
-    self.dx = dirX * mag * self.asymX
-    self.dy = dirY * mag * self.asymY
-    self.prevOutX, self.prevOutY = 0, 0
-    self.cooldown = rRange(0.035, 0.125)
-  end
-  function Saccade:step(dt)
-    if not self.active then
-      self.cooldown = self.cooldown - dt
-      return 0, 0, false
-    end
-    self.t = self.t + dt
-    local p = clamp(self.t / self.dur, 0, 1)
-    local env
-    if self.shape == 1 then
-      if self.t < self.attack then env = (self.t / self.attack) ^ 0.65
-      else
-        local d = (self.t - self.attack) / math.max(self.dur - self.attack, 0.001)
-        env = math.exp(-d * 2.6)
-      end
-    elseif self.shape == 2 then
-      env = math.sin(math.pi * (p ^ 0.72)) ^ 1.35
-    elseif self.shape == 3 then
-      env = (p < 0.42) and (p / 0.42) * 0.78 or (0.78 + (p - 0.42) / 0.58 * 0.22)
-      env = env * (1 - p * 0.15)
-    else
-      env = (p ^ 1.8) * (1 - smoothstep(0.72, 1.0, p))
-    end
-    local outX, outY = self.dx * env, self.dy * env
-    local ix, iy = outX - self.prevOutX, outY - self.prevOutY
-    self.prevOutX, self.prevOutY = outX, outY
-    if self.t >= self.dur then
-      self.active = false
-      self.cooldown = rRange(0.035, 0.125)
-    end
-    return ix, iy, true
-  end
-  function Saccade:ready() return (not self.active) and self.cooldown <= 0 end
-  function Saccade:reset()
-    self.active = false; self.prevOutX = 0; self.prevOutY = 0
-    self.cooldown = rRange(0.03, 0.11)
-  end
-end
-
-local ReEntry = {}
-do
-  function ReEntry.new()
-    return setmetatable({
-      state = "idle", t = 0, waitDur = 0, pulsesLeft = 0,
-      pulseDur = 0, pulseDX = 0, pulseDY = 0,
-      prevX = 0, prevY = 0, gapDur = 0, shape = 1,
-      armed = false, armT = 0, cooldown = 0, totalPulses = 0,
-    }, {__index = ReEntry})
-  end
-  function ReEntry:arm()
-    if self.state == "idle" then self.armed = true; self.armT = 0.30 end
-  end
-  function ReEntry:trigger(eMag)
-    if self.state ~= "idle" then return end
-    if self.cooldown > 0 then return end
-    self.armed = false
-    self.state = "wait"
-    self.t = 0
-    local scale = lerp(0.92, 1.22, clamp(eMag / 90, 0, 1))
-    self.waitDur = humanRT(scale)
-    self.totalPulses = RNG:NextInteger(2, 4)
-    self.pulsesLeft = self.totalPulses
-    self.prevX, self.prevY = 0, 0
-  end
-  function ReEntry:cancel()
-    self.state = "idle"; self.armed = false; self.pulsesLeft = 0
-    self.prevX, self.prevY = 0, 0; self.t = 0
-  end
-  function ReEntry:reset() self:cancel(); self.cooldown = 0; self.armT = 0 end
-  function ReEntry:step(dt, errX, errY, eMag, budget)
-    self.cooldown = math.max(self.cooldown - dt, 0)
-    if self.armed then
-      self.armT = self.armT - dt
-      if self.armT <= 0 then self.armed = false end
-    end
-    if self.state == "idle" then return 1, 0, 0 end
-    self.t = self.t + dt
-    if self.state == "wait" then
-      if self.t >= self.waitDur then
-        self.state = "pulse"; self.t = 0
-        self:_newPulse(errX, errY, eMag, budget)
-      end
-      return 0.05, 0, 0
-    end
-    if self.state == "pulse" then
-      local p = clamp(self.t / self.pulseDur, 0, 1)
-      local env
-      if self.shape == 1 then
-        if p < 0.28 then env = (p / 0.28) ^ 0.55
-        else env = math.exp(-(p - 0.28) / 0.72 * 2.2) end
-      elseif self.shape == 2 then
-        env = math.sin(math.pi * (p ^ 0.68)) ^ 1.2
-      else
-        env = (p < 0.35) and (p / 0.35) * 0.85 or (0.85 * (1 - (p - 0.35) / 0.65 * 0.9))
-      end
-      local outX, outY = self.pulseDX * env, self.pulseDY * env
-      local ix, iy = outX - self.prevX, outY - self.prevY
-      self.prevX, self.prevY = outX, outY
-      if self.t >= self.pulseDur then
-        self.pulsesLeft = self.pulsesLeft - 1
-        self.prevX, self.prevY = 0, 0
-        if self.pulsesLeft <= 0 then
-          self.state = "idle"
-          self.cooldown = rRange(0.22, 0.55)
-          return 0.40, ix, iy
-        else
-          self.state = "gap"; self.t = 0
-          self.gapDur = rRange(0.04, 0.12)
-        end
-      end
-      return 0.12, ix, iy
-    end
-    if self.state == "gap" then
-      if self.t >= self.gapDur then
-        self.state = "pulse"; self.t = 0
-        self:_newPulse(errX, errY, eMag, budget)
-      end
-      return 0.06, 0, 0
-    end
-    return 1, 0, 0
-  end
-  function ReEntry:_newPulse(errX, errY, eMag, budget)
-    self.t = 0
-    self.shape = RNG:NextInteger(1, 3)
-    self.pulseDur = rRange(0.06, 0.14)
-    local idx = self.totalPulses - self.pulsesLeft + 1
-    local frac
-    if idx == 1 then frac = rRange(0.24, 0.38)
-    elseif idx == 2 then frac = rRange(0.22, 0.36)
-    else frac = rRange(0.20, 0.32) end
-    local nx, ny = 0, 0
-    if eMag > 0.4 then nx, ny = errX / eMag, errY / eMag end
-    local dirX = nx + rRange(-0.34, 0.34)
-    local dirY = ny + rRange(-0.34, 0.34)
-    local dm = vlen(dirX, dirY)
-    if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
-    local mag = math.min(eMag * frac, (budget or eMag) * 0.85)
-    self.pulseDX = dirX * mag * rRange(0.88, 1.12)
-    self.pulseDY = dirY * mag * rRange(0.88, 1.12)
-    self.prevX, self.prevY = 0, 0
-  end
-  function ReEntry:busy() return self.state ~= "idle" end
-end
-
-local Hesitation = {}
-do
-  function Hesitation.new()
-    return setmetatable({ timer = rRange(0.25, 0.75), holdT = 0, holdScale = 1 }, {__index = Hesitation})
-  end
-  function Hesitation:step(dt, allow)
-    if self.holdT > 0 then
-      self.holdT = self.holdT - dt
-      if self.holdT <= 0 then
-        self.holdScale = 1; self.timer = rRange(0.30, 1.00)
-      end
-      return self.holdScale
-    end
-    if not allow then return 1 end
-    self.timer = self.timer - dt
-    if self.timer <= 0 then
-      self.holdT = rRange(0.025, 0.085)
-      self.holdScale = rRange(0.18, 0.55)
-    end
-    return self.holdScale
-  end
-  function Hesitation:reset() self.timer = rRange(0.25, 0.75); self.holdT = 0; self.holdScale = 1 end
-end
-
-local AxisAsym = {}
-do
-  function AxisAsym.new() return setmetatable({}, {__index = AxisAsym}):reroll() end
-  function AxisAsym:reroll()
-    self.xTauMul = rRange(0.84, 1.20)
-    self.yTauMul = rRange(0.86, 1.26)
-    self.xGain   = rRange(0.90, 1.14)
-    self.yGain   = rRange(0.86, 1.16)
-    self.xDelay  = rRange(0.0, 0.038)
-    self.yDelay  = rRange(0.0, 0.052)
-    self.xBuf, self.yBuf, self.xBufT, self.yBufT = {}, {}, {}, {}
-    self.now = 0
-    self.refreshT = rRange(0.8, 1.9)
-    return self
-  end
-  function AxisAsym:step(dt)
-    self.now = self.now + dt
-    self.refreshT = self.refreshT - dt
-    if self.refreshT <= 0 then
-      self.refreshT = rRange(0.8, 1.9)
-      self.xTauMul = clamp(self.xTauMul * rRange(0.93, 1.08), 0.78, 1.28)
-      self.yTauMul = clamp(self.yTauMul * rRange(0.93, 1.08), 0.80, 1.34)
-      self.xGain   = clamp(self.xGain * rRange(0.94, 1.07), 0.84, 1.20)
-      self.yGain   = clamp(self.yGain * rRange(0.94, 1.07), 0.80, 1.22)
-    end
-    for i = #self.xBufT, 1, -1 do
-      if self.now - self.xBufT[i] > 0.25 then table.remove(self.xBufT, i); table.remove(self.xBuf, i) end
-    end
-    for i = #self.yBufT, 1, -1 do
-      if self.now - self.yBufT[i] > 0.25 then table.remove(self.yBufT, i); table.remove(self.yBuf, i) end
-    end
-  end
-  function AxisAsym:push(vx, vy)
-    table.insert(self.xBuf, vx); table.insert(self.xBufT, self.now)
-    table.insert(self.yBuf, vy); table.insert(self.yBufT, self.now)
-  end
-  function AxisAsym:pop()
-    local function get(buf, times, delay)
-      if delay <= 0.001 then return buf[#buf] or 0 end
-      local want = self.now - delay
-      for i = #times, 1, -1 do if times[i] <= want then return buf[i] end end
-      return buf[1] or 0
-    end
-    return get(self.xBuf, self.xBufT, self.xDelay), get(self.yBuf, self.yBufT, self.yDelay)
-  end
-  function AxisAsym:reset() self.xBuf, self.yBuf, self.xBufT, self.yBufT = {}, {}, {}, {} end
-end
-
 local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
+
+  -- ==========================================================
+  -- [v11.4.0] EL FOV YA NO TOCA LA VELOCIDAD. NUNCA.
+  -- Solo sirve para elegir target.
+  -- ==========================================================
+  FOV_AFFECTS_SPEED = false,
+  FOV = 160, FOV_CURRENT_HYST = 1.5,
+  NEAR_FOV_DIST = 45.0, NEAR_FOV_MULT = 1.3,
+  FAR_FOV_START = 250.0, FAR_FOV_END = 900.0, FAR_FOV_MIN = 0.4,
+  FF_FADE_START = 1.80, FF_FADE_END = 3.60,   -- solo afecta al feedforward
 
   ASSIST_MODE = "Hybrid",
   BASE_ASSIST = 2.90,
@@ -457,9 +182,6 @@ local C = {
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
 
-  FOV = 160, FOV_CURRENT_HYST = 1.5,
-  NEAR_FOV_DIST = 45.0, NEAR_FOV_MULT = 1.3,
-  FAR_FOV_START = 250.0, FAR_FOV_END = 900.0, FAR_FOV_MIN = 0.4,
   RANGE_PLAYER = 1200, RANGE_NPC = 700, RANGE_JUDGE = 20, AIM_NPC = true,
   JUDGE_KEYWORDS = {"Judge", "JUDGE", "judge"},
   NPC_CACHE = 0.4,
@@ -476,255 +198,307 @@ local C = {
   VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.12, VIS_HYST = 4,
   HIDE_GRACE = 0.15, HIDE_KEEP_TIME = 0.8, HIDE_STOP_TAU = 0.07,
   LOST_TRAIL_TAU = 0.13, LOST_TRAIL_END = 0.45, LOST_MAX_TRAVEL = 26.0,
-  RELEASE_MAX_PIXELS = 18,
+  RELEASE_MAX_PIXELS = 22,
 
-  -- ==========================================================
-  -- [v11.0.4] PALO vs PARED REAL
-  -- Un poste tiene DOS dimensiones chicas (0.4 x 12 x 0.4).
-  -- Una pared tiene UNA chica y dos grandes (0.5 x 10 x 20).
-  -- ==========================================================
   POLE_BYPASS_ENABLE   = true,
-  POLE_MAX_THICK       = 1.10,   -- las 2 dims menores deben ser <= esto
-  POLE_MAX_VOLUME      = 40.0,   -- techo de volumen (no atravesar vigas grandes)
-  POLE_LATERAL_PROBE   = true,   -- confirmar que hay hueco al lado
-  POLE_LATERAL_DIST    = 2.2,    -- studs del sondeo lateral
-  POLE_LATERAL_UP      = 1.6,    -- studs del sondeo hacia arriba
-  POLE_RAY_BUDGET      = 10,     -- sondeos laterales por frame
-  POLE_MAX_HITS        = 4,      -- palos consecutivos máx a atravesar
-  POLE_NAME_HINTS      = true,   -- pistas por nombre (meshes)
+  POLE_MAX_THICK       = 1.10,
+  POLE_MAX_VOLUME      = 40.0,
+  POLE_LATERAL_PROBE   = true,
+  POLE_LATERAL_DIST    = 2.2,
+  POLE_LATERAL_UP      = 1.6,
+  POLE_RAY_BUDGET      = 10,
+  POLE_MAX_HITS        = 4,
+  POLE_NAME_HINTS      = true,
   VIS_MAX_STEPS        = 10,
 
-  -- [v11.0.4] guard de pared para flick / reacción / pulse / saccade
   FLICK_WALL_GUARD     = true,
-  FLICK_GUARD_HORIZON  = 0.16,   -- segundos que proyecta hacia adelante
-  FLICK_GUARD_BLOCK_T  = 0.22,
-  FLICK_GUARD_REENTRY  = 0.25,   -- escala de los pulsos de re-entry si está bloqueado
+  FLICK_GUARD_HORIZON  = 0.16,
+  FLICK_GUARD_BLOCK_T  = 0.20,
+  FLICK_GUARD_REENTRY  = 0.40,
 
-  SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.01, SWITCH_STEER_SPEED = 180.0,
+  BODY_READ_ENABLE     = true,
+  RIG_CACHE_TAU        = 0.60,
+  RIG_HEAD_FALLBACK    = 1.50,
+  EMOTE_HEAD_TOL       = 0.55,
+  EMOTE_PART_TOL       = 1.10,
+  EMOTE_LAT_MAX        = 2.20,
+  BODY_BOT_Y           = 2.60,
+  BODY_LAT_MAX         = 1.60,
+
+  JUMP_FREEZE_ENABLE   = true,
+  JUMP_FREEZE_WINDOW   = 2.00,
+  JUMP_FREEZE_VY       = 12.0,
+  JUMP_FREEZE_STAIR_VY = 7.0,
+  JUMP_FREEZE_MAX_T    = 1.30,
+  JUMP_FREEZE_LAND_TOL = 0.60,
+  JUMP_FREEZE_RISE_MIN = 0.80,
+  JUMP_FREEZE_CANCEL_MOUSE = 140.0,
+  JUMP_FREEZE_UP_KILL  = 0.04,
+
+  SETTLE_QUIET_ENABLE  = true,
+  SETTLE_QUIET_ERR     = 5.0,
+  SETTLE_QUIET_VEL     = 4.0,
+  SETTLE_QUIET_HOLD    = 0.10,
+  SETTLE_QUIET_TAU_IN  = 0.05,
+  SETTLE_QUIET_TAU_OUT = 0.10,
+
+  AIM_START_LOCK_T     = 0.22,
+  AIM_START_VERT_T     = 0.26,
+  AIM_START_VERT_MIN   = 0.55,
+
+  SLOW_REACT_ENABLE    = true,
+  SLOW_REACT_VEL_MIN   = 1.2,
+  SLOW_REACT_VEL_MAX   = 9.0,
+  SLOW_REACT_DELAY_MIN = 0.08,
+  SLOW_REACT_DELAY_MAX = 0.14,
+  SLOW_REACT_SCALE     = 0.68,
+  SLOW_REACT_ERR_MULT  = 1.6,
+
+  SPEED_ROLL_MIN   = 0.95,
+  SPEED_ROLL_MAX   = 1.35,
+  TAU_ROLL_MIN     = 0.88,
+  TAU_ROLL_MAX     = 1.10,
+  STILL_SPEED_BOOST= 1.18,
+  STILL_VEL_FOR_BOOST = 3.5,
+
+  -- [v11.4.0] Y a la par de X
+  UP_GAIN_BASE     = 1.00,
+  DOWN_GAIN        = 1.00,
+  Y_GAIN           = 1.00,
+  Y_ASYNC_MIN      = 0.92,
+  LOCK_Y_UP_MIN    = 0.92,
+  LOCK_Y_UP_T      = 0.35,
+  VERT_DEAD_PX     = 0.9,
+  ZONE_UP_BIAS     = 0.05,
+  AIR_UP_Y_SCALE   = 0.75,
+
+  -- ==========================================================
+  -- [v11.4.0] IMPULSOS RÁPIDOS: 5 frames mínimo, 34% por frame
+  -- ==========================================================
+  IMP_ENABLE        = true,
+  IMP_ERR_MIN       = 12.0,
+  IMP_ERR_FAR       = 80.0,
+  IMP_FRAC_MIN      = 0.45,
+  IMP_FRAC_MAX      = 0.78,
+  IMP_DUR_MIN       = 0.075,
+  IMP_DUR_MAX       = 0.135,
+  IMP_DUR_FLOOR     = 0.070,
+  IMP_MIN_FRAMES    = 5,
+  IMP_MAX_STEP_FRAC = 0.34,
+  IMP_MAX_STEP_PX   = 34.0,
+  IMP_RETARGET_SHRINK = true,
+  IMP_ATTACK_MIN    = 0.20,
+  IMP_ATTACK_MAX    = 0.30,
+  IMP_DECAY_MIN     = 1.40,
+  IMP_DECAY_MAX     = 1.95,
+  IMP_HOMING        = 0.18,
+  IMP_HOMING_MAX_DEG= 24.0,
+  IMP_COOLDOWN_MIN  = 0.12,
+  IMP_COOLDOWN_MAX  = 0.30,
+  IMP_CHANCE        = 0.55,
+  IMP_MAX_ACTIVE    = 1,
+  IMP_CANCEL_SPEED  = 110.0,
+  IMP_CANCEL_TAU    = 0.040,
+  IMP_ARC_FRAC      = 0.05,
+  IMP_VERT_FRAC     = 0.95,
+
+  IMP_BIG_ZONE      = 1.8,
+  IMP_BIG_ERR_MIN   = 24.0,
+  IMP_BIG_FRAC      = 0.72,
+  IMP_BIG_DUR_MIN   = 0.095,
+  IMP_BIG_DUR_MAX   = 0.165,
+  IMP_BIG_MIN_FRAMES= 6,
+  IMP_BIG_ATTACK_MIN= 0.20,
+  IMP_BIG_ATTACK_MAX= 0.28,
+  IMP_BIG_DECAY_MIN = 1.45,
+  IMP_BIG_DECAY_MAX = 1.90,
+  IMP_BIG_ARC_FRAC  = 0.07,
+  IMP_BIG_HOMING    = 0.22,
+
+  MICRO_IMP_ENABLE  = true,
+  MICRO_IMP_ERR_MIN = 3.0,
+  MICRO_IMP_ERR_MAX = 11.0,
+  MICRO_IMP_FRAC    = 0.52,
+  MICRO_IMP_DUR_MIN = 0.055,
+  MICRO_IMP_DUR_MAX = 0.085,
+  MICRO_IMP_MIN_FRAMES = 4,
+  MICRO_IMP_COOLDOWN= 0.11,
+  MICRO_IMP_ATTACK  = 0.26,
+  MICRO_IMP_DECAY   = 1.70,
+  MICRO_IMP_HOMING  = 0.24,
+
+  -- el resorte NO se apaga durante el flick
+  IMP_SPRING_DAMP   = 0.045,
+  IMP_SPRING_SHARE  = 0.65,
+
+  DRIFT_AMP_PX      = 0.30,
+  DRIFT_FREQ_MIN    = 0.55,
+  DRIFT_FREQ_MAX    = 2.10,
+  DRIFT_NEAR_MULT   = 0.35,
+  DRIFT_FAR_MULT    = 1.20,
+  DRIFT_MOVE_REDUCE = 0.45,
+
+  -- ==========================================================
+  -- [v11.4.0] RESORTE RÁPIDO: omega 16-58 (antes 7-24)
+  -- ==========================================================
+  SPRING_TAU        = 0.038,
+  SPRING_W_MIN      = 16.0,
+  SPRING_W_MAX      = 58.0,
+  SPRING_GAIN_CLAMP = 3.00,
+  SPRING_ZETA       = 1.02,
+  SPRING_ZETA_CLOSE = 1.10,
+  SPRING_CLOSE_NEAR = 4.0,
+  SPRING_CLOSE_FAR  = 24.0,
+  SPRING_VMAX       = 9000.0,
+  SPRING_ACCEL      = 70000.0,
+  SPRING_BUDGET_SHARE = 0.92,
+
+  OUT_MAX_FRAC      = 0.95,
+  OUT_MAX_FLOOR     = 3.5,
+
+  BUDGET_CLOSE_PX   = 12.0,
+  BUDGET_CLOSE_FRAC = 0.80,
+  BUDGET_CLOSE_FLOOR= 3.0,
+
+  SWITCH_MIN_INTERVAL = 0.05, SWITCH_DWELL = 0.02, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 2.0, KEEP_BONUS = 1.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 250.0, SWITCH_MAX_DIST_RATIO = 2.5, SWITCH_DIST_SLACK = 80.0,
-  SWITCH_RAMP_T = 0.22, SWITCH_K0 = 0.4, SWITCH_RT = 0.03, SWITCH_PULL = 0.6,
+  SWITCH_RAMP_T = 0.16, SWITCH_K0 = 0.65, SWITCH_RT = 0.03, SWITCH_PULL = 0.75,
   STICKY_GRACE = 0.8, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
-
   SWITCH_INTENT_MOUSE_MIN = 85.0,
-  SWITCH_INTENT_MARGIN    = 1.15,
 
   KEEP_TARGET_OUT_OF_FOV_DIST = 60.0,
   KEEP_TARGET_OUT_OF_FOV_TIME = 1.5,
 
-  TRACK_TAU = 0.026, TRACK_K_MAX = 56.0,
-  VTAU_FAR = 0.020, VTAU_NEAR = 0.032,
-  TRACK_LAG_COMP = 0.42, TRACK_ACCEL = 88000.0, TRACK_VMAX = 21000.0,
-  ALPHA_MAX = 0.80, PRED_COMP = 0.78, OUT_TAU = 0.008,
+  VTAU_NEAR = 0.032,
+  TRACK_LAG_COMP = 0.42, PRED_COMP = 0.78, OUT_TAU = 0.005,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0,
-  Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
-  LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
-  SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.6,
-  PG_ATTACK = 0.10, PG_RELEASE = 0.10,
+  SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.75,
+  PG_ATTACK = 0.07, PG_RELEASE = 0.08,
+  PG_FLOOR = 0.55, REST_GAIN_CUT = 0.35,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.6, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
   ANTI_RECOIL_ALWAYS_ON = true,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
-
-  ZONE_T_MIN        = 0.10,
-  ZONE_T_MAX        = 0.48,
-  ZONE_T_HARD_MAX   = 0.60,
+  ZONE_T_MIN = 0.10, ZONE_T_MAX = 0.44, ZONE_T_HARD_MAX = 0.58,
 
   AIMPOINT_DEADZONE_ENABLE = true,
-  AIMPOINT_DEADZONE_PX     = 14.0,
+  AIMPOINT_DEADZONE_PX     = 12.0,
   AIMPOINT_REEVAL_TIME     = 0.9,
   AIMPOINT_UNFREEZE_MULT   = 2.2,
 
   ZONE_T_FIRST_MIN = 0.10, ZONE_NO_HEAD_T = 0.4,
-  ZONE_FREQ = 0.50, ZONE_TAU = 0.18, AIM_LATERAL_VARY = 0.25, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.06, LOOSE_FREQ = 0.22, MICRO_AMP = 0.06,
+  ZONE_FREQ = 0.50, ZONE_TAU = 0.18, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
+  BODY_CLAMP_PAD = 0.10, LOOSE_FRAC = 0.05, LOOSE_FREQ = 0.22,
 
-  ZONE_IN = 0.7, ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 2.0, JUMP_MIN_PX = 26.0,
-  TRACK_PULL_MIN = 0.55, TRACK_PULL_MOVING = 0.85, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.88,
-  ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
+  ZONE_OUT = 1.1, ZONE_BOOST = 1.25,
+  TRACK_PULL_MIN = 0.88, TRACK_PULL_MOVING = 0.95,
+  TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.95,
 
   REST_VEL = 3.0, REST_IN_TAU = 0.35, REST_OUT_TAU = 0.18, REST_ZONE = 0.85, REST_DELAY = 0.22,
 
   RT_USE_HUMAN = true,
   RT_SLOW = 0.09, RT_FAST = 0.035,
-  RT_V0 = 2.0, RT_V1 = 22.0,
-  RT_FIRST = 0.90,
-  RT_JITTER = 0.14,
-  RT_DIST_NEAR = 60.0, RT_DIST_FAR = 260.0, RT_DIST_MULT = 1.32,
-  JUMP_RT_MULT = 1.14, JUMP_VY = 12.0,
-  FIRST_PULL = 0.40, FIRST_FF = 0.40, LOST_PULL = 0.30, LOST_FF = 0.30,
-  RT2_MIN = 0.05, RT2_MAX = 0.13, MAX_RETRIES = 2,
+  RT_V0 = 2.0, RT_V1 = 22.0, RT_FIRST = 0.90, RT_JITTER = 0.14,
+  RT_DIST_NEAR = 60.0, RT_DIST_FAR = 260.0, RT_DIST_MULT = 1.25,
+  JUMP_RT_MULT = 1.10, JUMP_VY = 12.0,
+  FIRST_PULL = 0.60, FIRST_FF = 0.55, LOST_PULL = 0.50, LOST_FF = 0.45,
+  RT2_MIN = 0.04, RT2_MAX = 0.10, MAX_RETRIES = 2,
+  WALL_BLOCK_T = 0.20,
 
-  JUMP_BASE = 0.11, JUMP_PER_PX = 0.0005, JUMP_MIN = 0.12, JUMP_MAX = 0.26,
-  JUMP_LAND = 0.88, JUMP_ARC = 0.10, JUMP_LEAD = 0.24, JUMP_PULL = 0.25,
-  JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.20, WALL_BLOCK_T = 0.25,
-
-  PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.60, PULSE_MAX_ZONE = 1.05,
-  PULSE_GAIN = 0.34, PULSE_DUR = 0.12, PULSE_T_MIN = 0.40, PULSE_T_MAX = 1.00,
-
-  BOOST_RATE = 2.2, BOOST_MAX = 1.5, BOOST_DECAY_TAU = 0.12,
-  ADAPT_K_AMT = 0.42, ADAPT_V1 = 700.0,
+  BOOST_RATE = 2.6, BOOST_MAX = 1.6, BOOST_DECAY_TAU = 0.12,
+  ADAPT_K_AMT = 0.45, ADAPT_V1 = 700.0,
   TREND_BOOST = 0.45, TREND_V0 = 40.0, TREND_V1 = 220.0,
   CLOSE_BOOST_AMT = 1.2, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
 
-  FOV_SETTLE_T = 0.5, FOV_RATE_THR = 6.0, FOV_X_SCALE = 0.75, FOV_Y_SCALE = 0.4,
-
   NUDGE_ENABLE = true, NUDGE_DOT = 0.25, NUDGE_MIN_SPEED = 4.0,
-  NUDGE_DELAY_MIN = 0.08, NUDGE_DELAY_MAX = 0.18, NUDGE_T = 0.09,
-  NUDGE_MIN_PX = 3.0, NUDGE_MAX_PX = 18.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.45,
+  NUDGE_DELAY_MIN = 0.06, NUDGE_DELAY_MAX = 0.14, NUDGE_T = 0.09,
+  NUDGE_MIN_PX = 3.0, NUDGE_MAX_PX = 16.0, NUDGE_DUR = 0.10, NUDGE_COOLDOWN = 0.40,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
 
   PRED_V0 = 5.5, PRED_V1 = 11.0,
   PRED_T_BASE = 0.085, PRED_T_DIST = 0.00052, PRED_T_MAX = 0.28,
-  PRED_GAIN = 0.76, PRED_CURVE_GAIN = 0.62, PRED_CURVE_MAX_ANG = 0.32,
-  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 11.0, LEAD_SMOOTH_TAU = 0.075,
-  PRED_CLOSE_NEAR = 10.0, PRED_CLOSE_FAR = 75.0, PRED_CLOSE_MIN_SCALE = 0.55,
+  PRED_GAIN = 0.80, PRED_CURVE_GAIN = 0.62, PRED_CURVE_MAX_ANG = 0.32,
+  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 11.0, LEAD_SMOOTH_TAU = 0.065,
+  PRED_CLOSE_NEAR = 10.0, PRED_CLOSE_FAR = 75.0, PRED_CLOSE_MIN_SCALE = 0.60,
   PRED_MID_START = 45.0, PRED_MID_END = 190.0, PRED_MID_BOOST = 1.12,
-  PRED_BODY_CAP = 3.8, PRED_BODY_CAP_FAR = 7.0,
+  PRED_BODY_CAP = 4.0, PRED_BODY_CAP_FAR = 7.0,
   PRED_FAR_START = 90.0, PRED_FAR_END = 420.0,
-  PRED_SCREEN_BODY = 1.35, PRED_SCREEN_BODY_MAX = 170.0, PRED_SCREEN_MIN = 30.0,
-  PRED_RAMP_TAU = 0.26, PRED_CONSIST_GATE0 = 0.50, PRED_CONSIST_GATE1 = 0.74,
+  PRED_SCREEN_BODY = 1.40, PRED_SCREEN_BODY_MAX = 180.0, PRED_SCREEN_MIN = 32.0,
+  PRED_RAMP_TAU = 0.20, PRED_CONSIST_GATE0 = 0.50, PRED_CONSIST_GATE1 = 0.74,
   PRED_INERTIA_TAU = 0.022, PRED_INERTIA_FAST_TAU = 0.015, PRED_INERTIA_FAST_VEL = 30.0,
-  FF_VEL_TAU = 0.08, FF_VEL_TAU_DOWN = 0.03,
-  FF_GAIN_SCALE = 0.62,
+  FF_VEL_TAU = 0.08, FF_VEL_TAU_DOWN = 0.03, FF_GAIN_SCALE = 0.68,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 5.0, PRED_CONSISTENCY_MIN = 0.60,
-  DIR_DOT = 0.55, DIR_PENALTY_T = 0.26, DIR_PENALTY = 0.42,
+  DIR_DOT = 0.55, DIR_PENALTY_T = 0.26, DIR_PENALTY = 0.45,
   PRED_LEARN_RATE = 0.03, PRED_LEARN_MIN = 0.6, PRED_LEARN_MAX = 1.45,
   PRED_LEARN_H_BASE = 0.16, PRED_LEARN_H_DIST = 0.0003, PRED_LEARN_MIN_SPEED = 5.0,
   SURFACE_MARGIN = 1.5, SURFACE_VEL_MIN = 6.0, AIR_LEAD_FALL = 0.05, AIR_Y_MAX = 2.6,
   TP_JUMP_STUDS = 20.0, TP_RESET_T = 0.45, PRED_SAMPLE_MAX_JUMP = 14.0, PRED_SAMPLE_MAX_VEL = 90.0,
-
-  PRED_GATE_FLOOR     = 0.35,
-  PRED_GATE_VEL_SOFT  = 0.55,
-  PRED_GATE_DIR_SOFT  = 0.45,
+  PRED_GATE_FLOOR = 0.38, PRED_GATE_VEL_SOFT = 0.55, PRED_GATE_DIR_SOFT = 0.45,
 
   AMB_ENABLE = true, AMB_MIN_SPEED = 8.0, AMB_MIN_DIST = 16.0, AMB_MIN_PRED = 0.68, AMB_MIN_LOCK = 0.3,
   AMB_T0 = 0.24, AMB_T1 = 0.003, AMB_TMAX = 0.50, AMB_MIN_LEN = 4.0,
   AMB_ARRIVE = 1.8, AMB_DIVERGE = 2.0, AMB_MAX_T = 1.0, AMB_COOLDOWN = 1.0,
   AMB_IN_TAU = 0.12, AMB_OUT_TAU = 0.16,
 
-  USER_MOVE_VEL_THRESH = 120.0, USER_MOVE_ALONG_RELIEF = 0.9,
+  USER_MOVE_VEL_THRESH = 140.0, USER_MOVE_ALONG_RELIEF = 0.9,
   USER_MOVE_ATTACK_TAU = 0.03, USER_MOVE_RELEASE_TAU = 0.10,
   USER_VEL_TAU = 0.04, HANDOFF_MOM_TAU = 0.14,
   MOUSE_MAX_MAG = 250, MOUSE_DT_MIN = 0.005, MOUSE_SPEED_CAP = 6000, MOUSE_SMOOTH_TAU = 0.08,
-  RELEASE_INTENT_SPEED = 90.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.06,
+  RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.07,
 
   SEP_LAT_ALPHA = 0.08, SEP_DEADBAND_MIN = 0.9, SEP_DEADBAND_REL = 0.25,
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
   SPEED_HARD_CAP = 2000.0,
-  ERRCAP = 0.80,
-  ERRCAP_MIN = 2.0,
-  TAU_LOST = 0.35,
+  DIST_NEAR = 50.0, DIST_FAR = 200.0,
+  DIST_SPEED_MULT_NEAR = 1.35, DIST_SPEED_MULT_FAR = 1.05,
+  STATE_CHANGE_DELAY = 0.06,
 
-  DIST_NEAR = 50.0, DIST_FAR = 200.0, DIST_SPEED_MULT_NEAR = 1.50, DIST_SPEED_MULT_FAR = 1.0,
+  USER_MOVE_THRESH = 1.8, USER_HOLD_TIME = 0.50,
+  USER_FORCE_MULT = 0.30, USER_FREEZE_ZONE = true, USER_CARRY_MULT = 0.14,
 
-  FLICK_ENABLE = true, FLICK_THRESHOLD = 18.0, FLICK_GAIN = 0.42, FLICK_TAU = 0.07,
-  FLICK_MAX_RATIO = 0.30, FLICK_DECAY = 0.68, FLICK_VARIATION = 0.16,
-  FLICK_TYPE_SWITCH_T = 0.45,
-  MICRO_CORRECT_ENABLE = true, MICRO_CORRECT_MIN = 2.0, MICRO_CORRECT_MAX = 8.0,
-  MICRO_CORRECT_GAIN = 0.30, MICRO_CORRECT_TAU = 0.16,
-
-  STATE_CHANGE_DELAY = 0.08, STATE_CHANGE_TAU = 0.20,
-
-  USER_MOVE_THRESH      = 1.8,
-  USER_HOLD_TIME        = 0.62,
-  USER_FORCE_MULT       = 0.16,
-  USER_FREEZE_ZONE      = true,
-  USER_CARRY_MULT       = 0.12,
-
-  REENTRY_ENABLE        = true,
-  REENTRY_ARM_SPEED     = 95.0,
-  REENTRY_MIN_ERR       = 3.0,
-  REENTRY_TRIGGER_SPEED = 42.0,
+  REENTRY_ENABLE = true, REENTRY_ARM_SPEED = 100.0,
+  REENTRY_MIN_ERR = 3.0, REENTRY_TRIGGER_SPEED = 45.0, REENTRY_MIN_FRAMES = 5,
 
   ENEMY_SPEED_DETECT_TAU = 0.12,
-  ENEMY_SPEED_MULT_MIN = 1.0,
-  ENEMY_SPEED_MULT_MAX = 1.85,
-  ENEMY_SPEED_THRESHOLD = 6.0,
+  ENEMY_SPEED_MULT_MIN = 1.0, ENEMY_SPEED_MULT_MAX = 1.60, ENEMY_SPEED_THRESHOLD = 6.0,
+  FRIEND_SPEED_MULT = 0.55,
 
-  FRIEND_SPEED_MULT = 0.45,
+  OVERSHOOT_ENABLE = true, OVERSHOOT_DETECT_TAU = 0.06,
+  OVERSHOOT_BRAKE = 0.75, OVERSHOOT_MIN_VEL = 90.0,
 
-  OVERSHOOT_ENABLE = true,
-  OVERSHOOT_DETECT_TAU = 0.06,
-  OVERSHOOT_BRAKE = 0.50,
-  OVERSHOOT_MIN_VEL = 70.0,
+  HOLD_DELAY_MIN = 0.07, HOLD_DELAY_MAX = 0.14,
+  HOLD_RAMP_MIN = 0.16, HOLD_RAMP_MAX = 0.28,
+  HOLD_RAMP_FLOOR = 0.28, HOLD_RAMP_CURVE = 1.20,
+  HOLD_VEL_CAP_MIN = 0.25, HOLD_ASSIST_START = 0.0,
 
-  HOLD_DELAY_MIN   = 0.11,
-  HOLD_DELAY_MAX   = 0.22,
-  HOLD_RAMP_MIN    = 0.22,
-  HOLD_RAMP_MAX    = 0.38,
-  HOLD_RAMP_FLOOR  = 0.16,
-  HOLD_RAMP_CURVE  = 1.35,
-  HOLD_VEL_CAP_MIN = 0.10,
-  HOLD_ASSIST_START = 0.0,
-  BLOCK_ANTIRECOIL_ON_START = true,
-  BLOCK_CALIB_ON_START = true,
+  AIM_BIAS_ENABLE = true, AIM_BIAS_AMP = 0.16, AIM_BIAS_Y_AMP = 0.06,
+  AIM_BIAS_TAU = 0.36, AIM_BIAS_MIN_T = 0.42, AIM_BIAS_MAX_T = 1.00,
+  AIM_BIAS_NEAR_SCL = 0.55, AIM_BIAS_FAR_SCL = 1.20,
+  AIM_BIAS_SCL_NEAR = 30.0, AIM_BIAS_SCL_FAR = 200.0, AIM_BIAS_MOVE_REDUCE = 0.60,
 
-  AIM_BIAS_ENABLE   = true,
-  AIM_BIAS_AMP      = 0.18,
-  AIM_BIAS_Y_AMP    = 0.07,
-  AIM_BIAS_TAU      = 0.36,
-  AIM_BIAS_MIN_T    = 0.42,
-  AIM_BIAS_MAX_T    = 1.00,
-  AIM_BIAS_NEAR_SCL = 0.55,
-  AIM_BIAS_FAR_SCL  = 1.25,
-  AIM_BIAS_SCL_NEAR = 30.0,
-  AIM_BIAS_SCL_FAR  = 200.0,
-  AIM_BIAS_MOVE_REDUCE = 0.60,
+  BUDGET_ENABLE = true,
+  BUDGET_FRAC = 0.80, BUDGET_MIN_PX = 1.2,
+  BUDGET_NEAR_FRAC = 0.70, BUDGET_SETTLE_PX = 7.0,
+  BUDGET_FAR_FRAC = 0.88, BUDGET_NEAR_DIST = 25.0,
+  BUDGET_FAR_DIST = 180.0, BUDGET_HEADROOM = 0.96,
 
-  BUDGET_ENABLE     = true,
-  BUDGET_FRAC       = 0.58,
-  BUDGET_MIN_PX     = 0.7,
-  BUDGET_NEAR_FRAC  = 0.46,
-  BUDGET_SETTLE_PX  = 7.0,
-  BUDGET_SETTLE_FRAC= 0.30,
-  BUDGET_FAR_FRAC   = 0.66,
-  BUDGET_NEAR_DIST  = 25.0,
-  BUDGET_FAR_DIST   = 180.0,
-  BUDGET_HEADROOM   = 0.92,
+  SHAPE_ENABLE = true,
+  STYLE_PX_NEAR = 1.0, STYLE_PX_FAR = 2.4, STYLE_VEC_SOFT_PX = 18.0,
+  STYLE_FREQ_MIN = 0.030, STYLE_FREQ_MAX = 0.085,
+  STYLE_TAU_MIN = 0.015, STYLE_TAU_MAX = 0.045,
+  STYLE_SETTLE_MULT = 0.35, STYLE_MOVE_REDUCE = 0.50,
 
-  SHAPE_ENABLE      = true,
-  SHAPE_ANGLE_AMP   = 0.26,
-  SHAPE_MAG_AMP     = 0.20,
-  SHAPE_NEAR_AMP    = 0.55,
-  SHAPE_FAR_AMP     = 1.25,
-  SHAPE_SETTLE_AMP  = 0.35,
-  SHAPE_MOVE_REDUCE = 0.60,
+  HESIT_ENABLE = true, HESIT_MIN_ERR = 5.0,
+  HESIT_SCALE_MIN = 0.55, HESIT_SCALE_MAX = 0.85,
 
-  STYLE_PX_NEAR       = 1.2,
-  STYLE_PX_FAR        = 3.0,
-  STYLE_VEC_SOFT_PX   = 18.0,
-  STYLE_FREQ_MIN      = 0.030,
-  STYLE_FREQ_MAX      = 0.085,
-  STYLE_TAU_MIN       = 0.015,
-  STYLE_TAU_MAX       = 0.045,
-  STYLE_SETTLE_MULT   = 0.35,
-  STYLE_MOVE_REDUCE   = 0.50,
-
-  TREMOR_AMP_PX     = 0.34,
-  TREMOR_NEAR_MULT  = 0.50,
-  TREMOR_FAR_MULT   = 1.30,
-  TREMOR_MOVE_REDUCE= 0.45,
-
-  SACC_ENABLE       = true,
-  SACC_MIN_ERR      = 3.0,
-  SACC_BUDGET_SHARE = 0.42,
-  SACC_REST_REDUCE  = 0.40,
-
-  HESIT_ENABLE      = true,
-  HESIT_MIN_ERR     = 4.0,
-
-  ASYM_ENABLE       = true,
-  ASYM_APPLY_TAUS   = true,
-  ASYM_APPLY_DELAYS = true,
-
-  LEGACY_ARC_MULT   = 0.0,
+  ASYM_ENABLE = true, ASYM_APPLY_TAUS = true,
 }
 
 local st = {
@@ -746,13 +520,21 @@ local st = {
   lastErrX = 0, lastErrY = 0, zoneN = 0, vffX = 0, vffY = 0,
   hidden = false, hiddenT = 0, wasHidden = false, aimVisible = true, hideStart = 0,
   looseT = rnd() * 100, humanT = rnd() * 100, arcBias = 0.5,
-
   aimPointFrozen = false, aimPointReevalT = 0,
+
+  rigHeadOff = nil, rigTorsoOff = nil,
+  jumpFrozen = false, jumpFreezeT = 0,
+  floorY = nil, floorRootY = nil, jumpPeakRootY = nil,
+  quiet = 0, quietT = 0,
+  slowReactT = 0, prevTargetSpeed = 0,
+  speedRoll = 1, tauRoll = 1,
+
+  imp = nil, impCooldown = 0, microImpCd = 0, bigImpCd = 0,
+  driftX = nil, driftY = nil,
 
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
   evState = "in", evTimer = 0, evRetries = 0, waitPull = 0.2, waitFF = 0.2, jumpBlockT = 0,
-  jump = nil, pulse = nil, pulseTimer = 0.5,
-  nudge = nil, nudgePending = false, nudgeDelay = 0, nudgeCd = 0,
+  nudgePending = false, nudgeDelay = 0, nudgeCd = 0,
   stableDirX = 0, stableDirZ = 0, stableInit = false,
   errTrend = 0, prevRawE = 0, switchRamp = 1,
   lostTimer = 0, lostTravel = 0, hideTravel = 0,
@@ -765,33 +547,146 @@ local st = {
 
   accumX = 0, accumY = 0, antiX = 0, antiY = 0, recoilX = 0, recoilY = 0,
   kRadX = 0.0036, kRadY = 0.0036, sensX = 4.0, sensY = 4.0, latSm = 2,
-  fovG = 0, fovSettleT = 0, lastFocal = nil, lastFov = nil,
+  lastFocal = nil,
   npcCache = {}, npcCacheT = 0, dtS = 0.0167, outX = 0, outY = 0,
   yankInit = false, yankX = 0, yankY = 0, yankT = 0, yankDetected = false,
   probeT = 0.3, probeI = 0, sensRead = false,
   lastKnownAimWorld = nil, lastKnownAimScreenX = 0, lastKnownAimScreenY = 0,
 
-  flickVX = 0, flickVY = 0, microVX = 0, microVY = 0,
-  flickType = 1, flickTypeT = 0,
-
-  targetWasMoving = false, targetIsMoving = false, stateChangeTimer = 0,
-  lastTargetState = "unknown", stateChangeDelay = 0,
-
+  stateChangeDelay = 0, lastTargetState = "unknown",
   userYHold = 0, userHold = 0, userMovingNow = false, prevUserSpeed = 0,
-
   outOfFovTimer = 0, targetOutOfFov = false,
   enemySpeedSmooth = 0,
   prevErrX = 0, prevErrY = 0, overshootDetected = false, overshootTimer = 0,
-  wobbleT = rnd() * 100,
 
   holdDelay = 0, holdRamp = 1, holdRampTime = 0.7, startupMod = 1,
   aimBiasX = 0, aimBiasY = 0, aimBiasTX = 0, aimBiasTY = 0, aimBiasT = 0,
 
-  wander = nil, tremorX = nil, tremorY = nil, style = nil,
-  sacc = nil, hesit = nil, asym = nil, reentry = nil,
-  humanT2 = 0, approachProgress = 0,
+  style = nil, hesit = nil, asym = nil, reentry = nil,
   lastBudget = 0,
 }
+
+local Drift = {}
+do
+  function Drift.new()
+    return setmetatable({
+      t = rnd() * 500,
+      f1 = rRange(C.DRIFT_FREQ_MIN, C.DRIFT_FREQ_MAX),
+      f2 = rRange(C.DRIFT_FREQ_MIN * 0.6, C.DRIFT_FREQ_MAX * 0.5),
+      p1 = rnd() * 6.28, p2 = rnd() * 6.28,
+      amp = rRange(0.70, 1.00),
+    }, {__index = Drift})
+  end
+  function Drift:step(dt)
+    self.t = self.t + dt
+    local a = math.sin(self.t * self.f1 * 6.283 + self.p1) * 0.65
+    local b = math.sin(self.t * self.f2 * 6.283 + self.p2) * 0.35
+    return (a + b) * self.amp
+  end
+end
+
+local Impulse = {}
+do
+  function Impulse.new() return setmetatable({ list = {} }, {__index = Impulse}) end
+
+  function Impulse:fire(dx, dy, dur, opts)
+    local m = vlen(dx, dy)
+    if m < 0.35 then return false end
+    opts = opts or {}
+    if #self.list >= C.IMP_MAX_ACTIVE then
+      local oldest, oi = -1, nil
+      for i, im in ipairs(self.list) do
+        if im.p > oldest then oldest = im.p; oi = i end
+      end
+      if oi then table.remove(self.list, oi) else return false end
+    end
+    local a  = clamp(opts.a  or rRange(C.IMP_ATTACK_MIN, C.IMP_ATTACK_MAX), 0.10, 0.42)
+    local dp = clamp(opts.dp or rRange(C.IMP_DECAY_MIN, C.IMP_DECAY_MAX), 1.10, 3.00)
+    local A  = impArea(a, dp)
+    local arc = 0
+    if opts.arc and opts.arc > 0 then
+      arc = m * opts.arc * ((rnd() < 0.5) and -1 or 1) * rRange(0.55, 1.0)
+    end
+    table.insert(self.list, {
+      total = m, dirX = dx / m, dirY = dy / m,
+      dur = math.max(dur, 0.04), a = a, dp = dp, A = A,
+      p = 0, emitted = 0, arc = arc, parc = 0,
+      homing = opts.homing or C.IMP_HOMING,
+      cancel = 1, cancelling = false,
+    })
+    return true
+  end
+
+  function Impulse:step(dt, errX, errY, cancelWanted)
+    local ox, oy = 0, 0
+    local eMag = vlen(errX, errY)
+    local maxAng = math.rad(C.IMP_HOMING_MAX_DEG) * (dt / 0.0167)
+    for i = #self.list, 1, -1 do
+      local im = self.list[i]
+      if cancelWanted then im.cancelling = true end
+      if im.cancelling then
+        im.cancel = math.max(0, im.cancel - dt / math.max(C.IMP_CANCEL_TAU, 0.005))
+      end
+      if C.IMP_RETARGET_SHRINK and eMag > 0.5 and im.emitted < 0.94 then
+        local remain = im.total * (1 - im.emitted)
+        if remain > eMag then im.total = eMag / math.max(1 - im.emitted, 0.06) end
+      end
+      if eMag > 1.0 and im.homing > 0 and im.p < 0.92 then
+        local tx, ty = errX / eMag, errY / eMag
+        local dot = im.dirX * tx + im.dirY * ty
+        if dot < 0.999 then
+          local cross = im.dirX * ty - im.dirY * tx
+          local ang = math.atan2(cross, clamp(dot, -1, 1))
+          local want = ang * clamp(im.homing * (dt / 0.0167), 0, 0.85)
+          if want > maxAng then want = maxAng elseif want < -maxAng then want = -maxAng end
+          im.dirX, im.dirY = rotate2D(im.dirX, im.dirY, want)
+          local nm = vlen(im.dirX, im.dirY)
+          if nm > 0.0001 then im.dirX, im.dirY = im.dirX / nm, im.dirY / nm end
+        end
+      end
+      local capPx = math.max(math.min(C.IMP_MAX_STEP_PX, im.total * C.IMP_MAX_STEP_FRAC), 0.3)
+      local pNew = clamp(im.p + dt / im.dur, 0, 1)
+      local cumNew = impCum(pNew, im.a, im.dp, im.A)
+      local frac = math.max(cumNew - im.emitted, 0)
+      local stepMag = im.total * frac
+      if stepMag > capPx and stepMag > 0.0001 then
+        local lo, hi = im.p, pNew
+        local wantFrac = capPx / math.max(im.total, 0.001)
+        for _ = 1, 8 do
+          local mid = (lo + hi) * 0.5
+          local c = impCum(mid, im.a, im.dp, im.A) - im.emitted
+          if c > wantFrac then hi = mid else lo = mid end
+        end
+        pNew = lo
+        cumNew = impCum(pNew, im.a, im.dp, im.A)
+        frac = math.max(cumNew - im.emitted, 0)
+        stepMag = im.total * frac
+      end
+      local ax, ay = im.dirX * stepMag, im.dirY * stepMag
+      if im.arc ~= 0 then
+        local sn = math.sin(math.pi * pNew)
+        local dArc = im.arc * (sn - im.parc)
+        im.parc = sn
+        ax = ax + (-im.dirY) * dArc
+        ay = ay + ( im.dirX) * dArc
+      end
+      ox = ox + ax * im.cancel
+      oy = oy + ay * im.cancel
+      im.p = pNew
+      im.emitted = cumNew
+      if (im.p >= 1 and im.emitted > 0.995) or im.cancel <= 0 then
+        table.remove(self.list, i)
+      elseif im.p >= 1 then
+        im.dur = im.dur + dt
+      end
+    end
+    return ox, oy
+  end
+
+  function Impulse:active() return #self.list > 0 end
+  function Impulse:clear() for i = #self.list, 1, -1 do self.list[i] = nil end end
+  function Impulse:cancelAll() for _, im in ipairs(self.list) do im.cancelling = true end end
+end
 
 local Style = {}
 do
@@ -815,14 +710,183 @@ do
   function Style:reset() self.angCur, self.angTgt, self.nextT = 0, 0, 0 end
 end
 
-st.wander  = Wander.new()
-st.tremorX = Tremor.new()
-st.tremorY = Tremor.new()
+local Hesitation = {}
+do
+  function Hesitation.new()
+    return setmetatable({ timer = rRange(0.30, 0.85), holdT = 0, holdScale = 1 }, {__index = Hesitation})
+  end
+  function Hesitation:step(dt, allow)
+    if self.holdT > 0 then
+      self.holdT = self.holdT - dt
+      if self.holdT <= 0 then
+        self.holdScale = 1; self.timer = rRange(0.35, 1.10)
+      end
+      return self.holdScale
+    end
+    if not allow then return 1 end
+    self.timer = self.timer - dt
+    if self.timer <= 0 then
+      self.holdT = rRange(0.020, 0.060)
+      self.holdScale = rRange(C.HESIT_SCALE_MIN, C.HESIT_SCALE_MAX)
+    end
+    return self.holdScale
+  end
+  function Hesitation:reset()
+    self.timer = rRange(0.30, 0.85); self.holdT = 0; self.holdScale = 1
+  end
+end
+
+local AxisAsym = {}
+do
+  function AxisAsym.new() return setmetatable({}, {__index = AxisAsym}):reroll() end
+  function AxisAsym:reroll()
+    self.xTauMul = rRange(0.94, 1.08)
+    self.yTauMul = rRange(0.94, 1.10)
+    self.xGain   = rRange(0.96, 1.06)
+    self.yGain   = rRange(0.94, 1.08)
+    self.refreshT = rRange(0.8, 1.9)
+    return self
+  end
+  function AxisAsym:step(dt)
+    self.refreshT = self.refreshT - dt
+    if self.refreshT <= 0 then
+      self.refreshT = rRange(0.8, 1.9)
+      self.xTauMul = clamp(self.xTauMul * rRange(0.97, 1.04), 0.90, 1.14)
+      self.yTauMul = clamp(self.yTauMul * rRange(0.97, 1.04), 0.90, 1.16)
+      self.xGain   = clamp(self.xGain * rRange(0.98, 1.03), 0.93, 1.10)
+      self.yGain   = clamp(self.yGain * rRange(0.98, 1.03), 0.91, 1.12)
+    end
+  end
+  function AxisAsym:reset() self:reroll() end
+end
+
+local ReEntry = {}
+do
+  function ReEntry.new()
+    return setmetatable({
+      state = "idle", t = 0, waitDur = 0, pulsesLeft = 0,
+      pulseDur = 0, pulseDX = 0, pulseDY = 0,
+      p = 0, emitted = 0, a = 0.26, dp = 1.7, A = 1,
+      gapDur = 0, armed = false, armT = 0, cooldown = 0, totalPulses = 0,
+      fade = 1, fading = false,
+    }, {__index = ReEntry})
+  end
+  function ReEntry:arm()
+    if self.state == "idle" then self.armed = true; self.armT = 0.30 end
+  end
+  function ReEntry:trigger(eMag)
+    if self.state ~= "idle" or self.cooldown > 0 then return end
+    self.armed = false; self.state = "wait"; self.t = 0
+    self.waitDur = humanRT(lerp(0.85, 1.10, clamp(eMag / 90, 0, 1)))
+    self.totalPulses = RNG:NextInteger(2, 3)
+    self.pulsesLeft = self.totalPulses
+    self.p, self.emitted = 0, 0
+    self.fade = 1; self.fading = false
+  end
+  function ReEntry:cancel()
+    self.state = "idle"; self.armed = false; self.pulsesLeft = 0
+    self.p, self.emitted = 0, 0; self.t = 0
+    self.fade = 1; self.fading = false
+  end
+  function ReEntry:softCancel() self.fading = true end
+  function ReEntry:reset() self:cancel(); self.cooldown = 0; self.armT = 0 end
+  function ReEntry:step(dt, errX, errY, eMag, budget)
+    self.cooldown = math.max(self.cooldown - dt, 0)
+    if self.fading then
+      self.fade = math.max(0, self.fade - dt / math.max(C.IMP_CANCEL_TAU, 0.005))
+      if self.fade <= 0 then self:cancel(); return 1, 0, 0 end
+    end
+    if self.armed then
+      self.armT = self.armT - dt
+      if self.armT <= 0 then self.armed = false end
+    end
+    if self.state == "idle" then return 1, 0, 0 end
+    self.t = self.t + dt
+    if self.state == "wait" then
+      if self.t >= self.waitDur then
+        self.state = "pulse"; self.t = 0
+        self:_newPulse(errX, errY, eMag, budget, dt)
+      end
+      return 0.20, 0, 0
+    end
+    if self.state == "pulse" then
+      local pNew = clamp(self.t / self.pulseDur, 0, 1)
+      local cum = impCum(pNew, self.a, self.dp, self.A)
+      local frac = math.max(cum - self.emitted, 0)
+      local mag = vlen(self.pulseDX, self.pulseDY)
+      local capPx = math.max(math.min(C.IMP_MAX_STEP_PX, mag * C.IMP_MAX_STEP_FRAC), 0.3)
+      if mag * frac > capPx and frac > 0.0001 then
+        local lo, hi = self.p, pNew
+        local wantFrac = capPx / math.max(mag, 0.001)
+        for _ = 1, 7 do
+          local mid = (lo + hi) * 0.5
+          local c = impCum(mid, self.a, self.dp, self.A) - self.emitted
+          if c > wantFrac then hi = mid else lo = mid end
+        end
+        pNew = lo
+        cum = impCum(pNew, self.a, self.dp, self.A)
+        frac = math.max(cum - self.emitted, 0)
+        self.t = pNew * self.pulseDur
+      end
+      self.emitted = cum; self.p = pNew
+      local ix, iy = self.pulseDX * frac, self.pulseDY * frac
+      if pNew >= 1 and self.emitted > 0.995 then
+        self.pulsesLeft = self.pulsesLeft - 1
+        self.p, self.emitted = 0, 0
+        if self.pulsesLeft <= 0 then
+          self.state = "idle"; self.cooldown = rRange(0.22, 0.50)
+          return 0.60, ix * self.fade, iy * self.fade
+        else
+          self.state = "gap"; self.t = 0; self.gapDur = rRange(0.03, 0.09)
+        end
+      end
+      return 0.35, ix * self.fade, iy * self.fade
+    end
+    if self.state == "gap" then
+      if self.t >= self.gapDur then
+        self.state = "pulse"; self.t = 0
+        self:_newPulse(errX, errY, eMag, budget, dt)
+      end
+      return 0.25, 0, 0
+    end
+    return 1, 0, 0
+  end
+  function ReEntry:_newPulse(errX, errY, eMag, budget, dt)
+    self.t = 0
+    local mf = C.REENTRY_MIN_FRAMES * math.max(dt or 0.0167, 0.004)
+    self.pulseDur = math.max(rRange(0.070, 0.125), mf)
+    self.p, self.emitted = 0, 0
+    self.a = rRange(0.22, 0.30); self.dp = rRange(1.45, 1.90)
+    self.A = impArea(self.a, self.dp)
+    local idx = self.totalPulses - self.pulsesLeft + 1
+    local frac = (idx == 1) and rRange(0.28, 0.42) or rRange(0.24, 0.36)
+    local nx, ny = 0, 0
+    if eMag > 0.4 then nx, ny = errX / eMag, errY / eMag end
+    local dirX, dirY = nx + rRange(-0.22, 0.22), ny + rRange(-0.22, 0.22)
+    local dm = vlen(dirX, dirY)
+    if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
+    local mag = math.min(eMag * frac, (budget or eMag) * 0.85)
+    self.pulseDX = dirX * mag * rRange(0.94, 1.06)
+    self.pulseDY = dirY * mag * rRange(0.94, 1.06) * C.IMP_VERT_FRAC
+  end
+  function ReEntry:busy() return self.state ~= "idle" end
+end
+
+st.imp     = Impulse.new()
+st.driftX  = Drift.new()
+st.driftY  = Drift.new()
 st.style   = Style.new()
-st.sacc    = Saccade.new()
 st.hesit   = Hesitation.new()
 st.asym    = AxisAsym.new()
 st.reentry = ReEntry.new()
+
+local function impDur(base, spd, minFrames, dt, floor)
+  local d = base / math.max(spd, 0.5)
+  local mf = (minFrames or C.IMP_MIN_FRAMES) * math.max(dt, 0.004)
+  if d < mf then d = mf end
+  if floor and d < floor then d = floor end
+  return d
+end
 
 local function medianOf(arr)
   local n = #arr
@@ -844,7 +908,7 @@ local function newSeparator(cfg)
   local S = {
     frame = 0, ringX = {}, ringY = {}, err = {0.0, 3.0, 6.0, 9.0}, lat = 1,
     camInit = false, lastYaw = 0, lastPitch = 0, kxs = {}, kys = {}, kx = nil, ky = nil,
-    userX = 0, userY = 0, aimX = 0, aimY = 0, gamePxX = 0, gamePxY = 0,
+    userX = 0, userY = 0, gamePxX = 0, gamePxY = 0,
     gx = 1, gy = 1, sxxX = 4, sxyX = 4, sxxY = 4, sxyY = 4,
   }
   for i = 0, N - 1 do S.ringX[i] = 0; S.ringY[i] = 0 end
@@ -890,7 +954,6 @@ local function newSeparator(cfg)
       S.gy = math.max(0.4, math.min(2.2, S.sxyY / S.sxxY))
     end
     expX, expY = expX * S.gx, expY * S.gy
-    S.aimX, S.aimY = expX, expY
     local ux, uy = rawX - expX, rawY - expY
     local slackX = cfg.deadbandMin + cfg.deadbandRel * math.abs(expX)
     local slackY = cfg.deadbandMin + cfg.deadbandRel * math.abs(expY)
@@ -956,26 +1019,20 @@ local function updateSrc(dt)
     st.userMomY = expDecay(st.userMomY, 0, C.HANDOFF_MOM_TAU, dt)
   end
   st.mouseSpeedSmooth = expDecay(st.mouseSpeedSmooth, math.min(mag / dtSafe, C.MOUSE_SPEED_CAP), C.MOUSE_SMOOTH_TAU, dt)
-
-  local userMag = vlen(ux, uy)
-  st.userMovingNow = userMag > C.USER_MOVE_THRESH
+  st.userMovingNow = vlen(ux, uy) > C.USER_MOVE_THRESH
   if st.userMovingNow then
-    st.userHold = C.USER_HOLD_TIME
-    st.userYHold = C.USER_HOLD_TIME
+    st.userHold = C.USER_HOLD_TIME; st.userYHold = C.USER_HOLD_TIME
   else
     if st.userHold > 0 then st.userHold = st.userHold - dt end
     if st.userYHold > 0 then st.userYHold = st.userYHold - dt end
   end
-
   if C.REENTRY_ENABLE then
     local spd = st.mouseSpeedSmooth or 0
     if spd > C.REENTRY_ARM_SPEED then
-      st.reentry:arm()
-      st.reentry:cancel()
+      st.reentry:arm(); st.reentry:softCancel()
     elseif st.reentry.armed and spd < C.REENTRY_TRIGGER_SPEED then
       local em = vlen(st.lastErrX, st.lastErrY)
-      if em > C.REENTRY_MIN_ERR then st.reentry:trigger(em)
-      else st.reentry.armed = false end
+      if em > C.REENTRY_MIN_ERR then st.reentry:trigger(em) else st.reentry.armed = false end
     end
     st.prevUserSpeed = spd
   end
@@ -1020,13 +1077,12 @@ local function updateSens(dt)
   local focal = (vp.Y * 0.5) / math.tan(math.rad(camera.FieldOfView) * 0.5)
   local kx = (Sep.kx and #Sep.kxs >= 6) and math.abs(Sep.kx) or st.kRadX
   local ky = (Sep.ky and #Sep.kys >= 6) and math.abs(Sep.ky) or st.kRadY
-  kx = clamp(kx, 0.0003, 0.02)
-  ky = clamp(ky, 0.0003, 0.02)
-  st.kRadX = expDecay(st.kRadX, kx, C.SENS_TAU, dt)
-  st.kRadY = expDecay(st.kRadY, ky, C.SENS_TAU, dt)
+  st.kRadX = expDecay(st.kRadX, clamp(kx, 0.0003, 0.02), C.SENS_TAU, dt)
+  st.kRadY = expDecay(st.kRadY, clamp(ky, 0.0003, 0.02), C.SENS_TAU, dt)
   st.sensX = clamp(st.kRadX * focal, 0.2, 15)
   st.sensY = clamp(st.kRadY * focal, 0.2, 15)
   st.latSm = expDecay(st.latSm, Sep.lat, 0.35, dt)
+  st.lastFocal = focal
 end
 
 local function pendingMouse()
@@ -1065,6 +1121,7 @@ end
 local function calibProbe(dt)
   if calibrated() then return end
   if st.reentry and st.reentry:busy() then return end
+  if st.imp and st.imp:active() then return end
   st.probeT = st.probeT - dt
   if st.probeT > 0 then return end
   st.probeT = 0.12
@@ -1087,32 +1144,6 @@ local function updateAntiRecoil(dt)
   st.antiY = st.antiY + clamp(-st.recoilY * C.ANTI_Y * fade, -C.ANTI_MAX, C.ANTI_MAX)
 end
 
-local function updateFov(dt)
-  local f = camera.FieldOfView
-  local focal = (camera.ViewportSize.Y * 0.5) / math.tan(math.rad(f) * 0.5)
-  if st.lastFocal and st.lastFocal > 0 then
-    local r = focal / st.lastFocal
-    if math.abs(r - 1) > 1e-6 then
-      st.vx = st.vx * r; st.vy = st.vy * r
-      st.prevRawE = st.prevRawE * r
-      st.errTrend = st.errTrend * r
-      st.outX = st.outX * r; st.outY = st.outY * r
-      if st.jump then st.jump.dx = st.jump.dx * r; st.jump.dy = st.jump.dy * r end
-      if st.pulse then st.pulse.dx = st.pulse.dx * r; st.pulse.dy = st.pulse.dy * r end
-      if st.nudge then st.nudge.dx = st.nudge.dx * r; st.nudge.dy = st.nudge.dy * r end
-    end
-  end
-  st.lastFocal = focal
-  local rate = math.abs(f - (st.lastFov or f)) / math.max(dt, 0.001)
-  st.lastFov = f
-  if rate > C.FOV_RATE_THR then st.fovSettleT = C.FOV_SETTLE_T
-  elseif st.fovSettleT > 0 then st.fovSettleT = st.fovSettleT - dt end
-  st.fovG = smoothstep(0, 1, clamp(st.fovSettleT / C.FOV_SETTLE_T, 0, 1))
-end
-
--- ============================================================
--- VIS  [v11.0.4] palo vs pared real
--- ============================================================
 local Vis = {
   cache = setmetatable({}, {__mode = "k"}), budget = 0, rp = nil, rpWall = nil,
   charRef = nil, baseEx = {}, camPos = Vector3.zero,
@@ -1125,12 +1156,8 @@ local function isCharacterPart(inst)
   return nil
 end
 
--- clasificador: dos dimensiones chicas => palo / reja / tubo
 local thinCache = setmetatable({}, {__mode = "k"})
-local POLE_WORDS = {
-  "pole", "post", "picket", "rail", "pipe", "lamp", "antenna",
-  "wire", "cable", "branch", "rod", "bar",
-}
+local POLE_WORDS = { "pole","post","picket","rail","pipe","lamp","antenna","wire","cable","branch","rod","bar" }
 
 local function isThinPart(inst)
   if not inst or not inst:IsA("BasePart") then return false end
@@ -1140,30 +1167,19 @@ local function isThinPart(inst)
   local ok, s = pcall(function() return inst.Size end)
   if ok and s then
     local a, b, d = s.X, s.Y, s.Z
-    local mn = math.min(a, b, d)
-    local mx = math.max(a, b, d)
+    local mn, mx = math.min(a,b,d), math.max(a,b,d)
     local md = a + b + d - mn - mx
-    local vol = a * b * d
-    if mn <= C.POLE_MAX_THICK and md <= C.POLE_MAX_THICK and vol <= C.POLE_MAX_VOLUME then
+    if mn <= C.POLE_MAX_THICK and md <= C.POLE_MAX_THICK and (a*b*d) <= C.POLE_MAX_VOLUME then
       thin = true
     end
-  end
-  if not thin and C.POLE_NAME_HINTS then
-    local nm = string.lower(inst.Name)
-    for _, w in ipairs(POLE_WORDS) do
-      if string.find(nm, w, 1, true) then
-        local ok2, s2 = pcall(function() return inst.Size end)
-        if ok2 and s2 then
-          local a, b, d = s2.X, s2.Y, s2.Z
-          local mn = math.min(a, b, d)
-          local mx = math.max(a, b, d)
-          local md = a + b + d - mn - mx
-          if mn <= C.POLE_MAX_THICK * 1.6 and md <= C.POLE_MAX_THICK * 2.0
-             and (a * b * d) <= C.POLE_MAX_VOLUME * 1.5 then
-            thin = true
-          end
+    if not thin and C.POLE_NAME_HINTS then
+      local nm = string.lower(inst.Name)
+      for _, w in ipairs(POLE_WORDS) do
+        if string.find(nm, w, 1, true) then
+          if mn <= C.POLE_MAX_THICK*1.6 and md <= C.POLE_MAX_THICK*2.0
+             and (a*b*d) <= C.POLE_MAX_VOLUME*1.5 then thin = true end
+          break
         end
-        break
       end
     end
   end
@@ -1181,8 +1197,7 @@ function Vis.params()
     pcall(function() rp.RespectCanCollide = true end)
     Vis.baseEx = ch and {ch} or {}
     rp.FilterDescendantsInstances = Vis.baseEx
-    Vis.rp = rp
-    Vis.charRef = ch
+    Vis.rp = rp; Vis.charRef = ch
   end
   return Vis.rp
 end
@@ -1194,7 +1209,6 @@ function Vis.beginFrame()
   Vis.camPos = camera.CFrame.Position
 end
 
--- ¿hay hueco al lado del palo? (si sí, no es una pared de verdad)
 local function poleClear(origin, target, model, rp)
   if not C.POLE_LATERAL_PROBE then return true end
   if Vis.poleBudget <= 0 then return true end
@@ -1203,12 +1217,11 @@ local function poleClear(origin, target, model, rp)
   local d = dir.Magnitude
   if d < 0.2 then return true end
   local u = dir / d
-  local side = u:Cross(Vector3.new(0, 1, 0))
-  if side.Magnitude < 0.05 then side = Vector3.new(1, 0, 0) else side = side.Unit end
-  local offs = C.POLE_LATERAL_DIST
+  local side = u:Cross(Vector3.new(0,1,0))
+  if side.Magnitude < 0.05 then side = Vector3.new(1,0,0) else side = side.Unit end
   for i = 1, 2 do
     local sgn = (i == 1) and 1 or -1
-    local o = origin + side * (offs * sgn)
+    local o = origin + side * (C.POLE_LATERAL_DIST * sgn)
     local res = workspace:Raycast(o, target - o, rp)
     if not res then return true end
     if model and res.Instance:IsDescendantOf(model) then return true end
@@ -1224,12 +1237,8 @@ end
 function Vis.line(origin, target, model)
   if not C.WALLCHECK then return true end
   local rp = Vis.params()
-  local ex = nil
-  local pos = origin
-  local ok = false
-  local poleHits = 0
-  local steps = C.VIS_MAX_STEPS
-  for _ = 1, steps do
+  local ex, pos, ok, poleHits = nil, origin, false, 0
+  for _ = 1, C.VIS_MAX_STEPS do
     local rem = target - pos
     local dist = rem.Magnitude
     if dist < 0.05 then ok = true break end
@@ -1241,22 +1250,17 @@ function Vis.line(origin, target, model)
     if inst:IsA("Terrain") then ok = false break end
     local cm = isCharacterPart(inst)
     if cm then
-      if not ex then ex = {} for i = 1, #Vis.baseEx do ex[i] = Vis.baseEx[i] end end
-      table.insert(ex, cm)
-      rp.FilterDescendantsInstances = ex
-      pos = res.Position
+      if not ex then ex = {} for i=1,#Vis.baseEx do ex[i]=Vis.baseEx[i] end end
+      table.insert(ex, cm); rp.FilterDescendantsInstances = ex; pos = res.Position
     elseif inst.Transparency >= C.TRANSP_BYPASS or C.WB_SOFT[inst.Material.Name] then
-      pos = res.Position + (rem / dist) * 0.05
+      pos = res.Position + (rem/dist)*0.05
     elseif C.POLE_BYPASS_ENABLE and poleHits < C.POLE_MAX_HITS
            and isThinPart(inst) and poleClear(pos, target, model, rp) then
-      -- es un palo, no una pared: se ignora y se sigue
       poleHits = poleHits + 1
-      if not ex then ex = {} for i = 1, #Vis.baseEx do ex[i] = Vis.baseEx[i] end end
-      table.insert(ex, inst)
-      rp.FilterDescendantsInstances = ex
+      if not ex then ex = {} for i=1,#Vis.baseEx do ex[i]=Vis.baseEx[i] end end
+      table.insert(ex, inst); rp.FilterDescendantsInstances = ex
     else
-      ok = false
-      break
+      ok = false break
     end
   end
   rp.FilterDescendantsInstances = Vis.baseEx
@@ -1269,7 +1273,7 @@ function Vis.point(char, key, pos, isCurrent)
   local cc = Vis.cache[char]
   if not cc then cc = {}; Vis.cache[char] = cc end
   local e = cc[key]
-  if e and (t - e.t) < C.VIS_TTL and (pos - e.p).Magnitude < 0.05 and (Vis.camPos - e.c).Magnitude < 0.35 then
+  if e and (t-e.t) < C.VIS_TTL and (pos-e.p).Magnitude < 0.05 and (Vis.camPos-e.c).Magnitude < 0.35 then
     return e.v
   end
   if Vis.budget <= 0 then
@@ -1278,7 +1282,7 @@ function Vis.point(char, key, pos, isCurrent)
   end
   Vis.budget = Vis.budget - 1
   local vis = Vis.line(Vis.camPos, pos, char)
-  if not e then e = {h = 0, v = vis}; cc[key] = e end
+  if not e then e = {h=0, v=vis}; cc[key] = e end
   if vis then e.h = 0; e.v = true
   else
     e.h = e.h + 1
@@ -1290,10 +1294,10 @@ end
 
 function Vis.modelVisible(char, aimPos, isCurrent)
   if Vis.point(char, "aim", aimPos, isCurrent) then return true, aimPos end
-  for _, n in ipairs({"Head", "UpperTorso", "Torso", "HumanoidRootPart", "LowerTorso"}) do
+  for _, n in ipairs({"Head","UpperTorso","Torso","HumanoidRootPart","LowerTorso"}) do
     local p = char:FindFirstChild(n)
     if p and p:IsA("BasePart") then
-      if Vis.point(char, "alt_" .. n, p.Position, isCurrent) then return true, p.Position end
+      if Vis.point(char, "alt_"..n, p.Position, isCurrent) then return true, p.Position end
     end
   end
   return false, nil
@@ -1309,28 +1313,25 @@ function Vis.wallDist(char, origin, vec)
     Vis.rpWall = rp
   end
   local baseEx = {}
-  if char then baseEx[#baseEx + 1] = char end
-  if player.Character then baseEx[#baseEx + 1] = player.Character end
+  if char then baseEx[#baseEx+1] = char end
+  if player.Character then baseEx[#baseEx+1] = player.Character end
   local ex = {}
-  for i = 1, #baseEx do ex[i] = baseEx[i] end
+  for i=1,#baseEx do ex[i]=baseEx[i] end
   rp.FilterDescendantsInstances = ex
   local total = vec.Magnitude
   if total < 0.05 then rp.FilterDescendantsInstances = baseEx; return nil end
-  local u = vec / total
-  local pos = origin
-  local acc = 0
+  local u, pos, acc = vec/total, origin, 0
   for _ = 1, 6 do
     local rem = (origin + vec) - pos
     if rem.Magnitude < 0.05 then break end
     local res = workspace:Raycast(pos, rem, rp)
     if not res then break end
-    local inst = res.Instance
     local step = (res.Position - pos).Magnitude
-    if C.POLE_BYPASS_ENABLE and isThinPart(inst) then
+    if C.POLE_BYPASS_ENABLE and isThinPart(res.Instance) then
       acc = acc + step
-      ex[#ex + 1] = inst
+      ex[#ex+1] = res.Instance
       rp.FilterDescendantsInstances = ex
-      pos = res.Position + u * 0.05
+      pos = res.Position + u*0.05
       acc = acc + 0.05
     else
       local d = acc + step
@@ -1342,10 +1343,6 @@ function Vis.wallDist(char, origin, vec)
   return nil
 end
 
--- ============================================================
--- [v11.0.4] ¿el flick va a caer detrás de una pared REAL?
--- Se cachea una vez por frame. Los palos NO bloquean.
--- ============================================================
 local function flickLandOk()
   if not C.FLICK_WALL_GUARD then return true end
   if Vis.guardFrame == Vis.frame then return Vis.guardOk end
@@ -1353,11 +1350,9 @@ local function flickLandOk()
   Vis.guardOk = true
   if not st.aimWorld or not st.targetChar then return true end
   local T = C.FLICK_GUARD_HORIZON
-  local drift = Vector3.new(st.ffVx * T, st.predVy * T * 0.4, st.ffVz * T)
-  local w = st.aimWorld + drift
-  if Vis.line(Vis.camPos, w, st.targetChar) then return true end
-  local near = st.aimWorld + drift * 0.35
-  if Vis.line(Vis.camPos, near, st.targetChar) then return true end
+  local drift = Vector3.new(st.ffVx*T, st.predVy*T*0.4, st.ffVz*T)
+  if Vis.line(Vis.camPos, st.aimWorld + drift, st.targetChar) then return true end
+  if Vis.line(Vis.camPos, st.aimWorld + drift*0.35, st.targetChar) then return true end
   Vis.guardOk = false
   return false
 end
@@ -1367,7 +1362,7 @@ local function findFolders(root, path, i)
   local found = {}
   for _, c in ipairs(root:GetChildren()) do
     if c.Name == path[i] and (c:IsA("Folder") or c:IsA("Model")) then
-      for _, s in ipairs(findFolders(c, path, i + 1)) do table.insert(found, s) end
+      for _, s in ipairs(findFolders(c, path, i+1)) do table.insert(found, s) end
     end
   end
   return found
@@ -1381,7 +1376,7 @@ local function getNPCs()
       for _, folder in ipairs(findFolders(workspace, path, 1)) do
         for _, child in ipairs(folder:GetChildren()) do
           local h = child:FindFirstChildOfClass("Humanoid")
-          if h and h.Health > 0 and not seen[child] then seen[child] = true; table.insert(result, child) end
+          if h and h.Health > 0 and not seen[child] then seen[child]=true; table.insert(result, child) end
         end
       end
     end
@@ -1392,7 +1387,7 @@ local function getNPCs()
         for _, p in Players:GetPlayers() do
           if p.Character == obj then isPlayer = true break end
         end
-        if h and h.Health > 0 and not isPlayer then seen[obj] = true; table.insert(result, obj) end
+        if h and h.Health > 0 and not isPlayer then seen[obj]=true; table.insert(result, obj) end
       end
     end
     st.npcCache = result; st.npcCacheT = t
@@ -1401,35 +1396,58 @@ local function getNPCs()
 end
 
 local partsCache = setmetatable({}, {__mode = "k"})
-
 local function getBodyParts(char)
   if not char then return {} end
   local t = clock()
   local c = partsCache[char]
   if c and (t - c.t) < 0.8 then
     local ok = true
-    for i = 1, #c.parts do
-      if not c.parts[i].Parent then ok = false break end
-    end
+    for i=1,#c.parts do if not c.parts[i].Parent then ok=false break end end
     if ok then return c.parts end
   end
   local parts = {}
   for _, p in ipairs(char:GetChildren()) do
     if p:IsA("BasePart") and BODY_PART_NAMES[p.Name] then table.insert(parts, p) end
   end
-  partsCache[char] = {t = t, parts = parts}
+  partsCache[char] = {t=t, parts=parts}
   return parts
 end
 
 local aimStates = setmetatable({}, {__mode = "k"})
-
 local function getAimState(char)
   local s = aimStates[char]
   if not s then
-    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(C.ZONE_T_MIN, C.ZONE_T_MAX) }
+    s = { noiseT = rnd()*100, seed = rnd()*50, zoneT = rRange(C.ZONE_T_MIN, C.ZONE_T_MAX) }
     aimStates[char] = s
   end
   return s
+end
+
+local function readRig(char, root, dt)
+  local ry = root.Position.Y
+  local head = char:FindFirstChild("Head")
+  local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+  local a = 1 - math.exp(-dt / math.max(C.RIG_CACHE_TAU, 0.01))
+  local function upd(cur, live)
+    if live == nil then return cur end
+    if cur == nil then return live end
+    if math.abs(live - cur) <= C.EMOTE_HEAD_TOL then return cur + (live-cur)*a end
+    return cur
+  end
+  st.rigHeadOff = upd(st.rigHeadOff, head and head.Parent and (head.Position.Y - ry) or nil)
+  st.rigTorsoOff = upd(st.rigTorsoOff, torso and torso.Parent and (torso.Position.Y - ry) or nil)
+  if st.rigHeadOff == nil then st.rigHeadOff = C.RIG_HEAD_FALLBACK end
+  if st.rigTorsoOff == nil then st.rigTorsoOff = 0 end
+end
+
+local function stableHeadY(char, root)
+  local neutral = root.Position.Y + (st.rigHeadOff or C.RIG_HEAD_FALLBACK)
+  if not C.BODY_READ_ENABLE then return neutral end
+  local head = char:FindFirstChild("Head")
+  if head and head.Parent then
+    return clamp(head.Position.Y, neutral - C.EMOTE_HEAD_TOL, neutral + C.EMOTE_HEAD_TOL)
+  end
+  return neutral
 end
 
 local function clampToBody(char, pos)
@@ -1438,81 +1456,109 @@ local function clampToBody(char, pos)
   if n == 0 or not pos then return pos end
   local root = char:FindFirstChild("HumanoidRootPart")
   local rp = root and root.Position or parts[1].Position
+  local headOff = st.rigHeadOff or C.RIG_HEAD_FALLBACK
+  local expTop, expBot = rp.Y + headOff + 0.55, rp.Y - C.BODY_BOT_Y
   local minY, maxY, maxR = math.huge, -math.huge, 0
-  for i = 1, n do
+  for i=1,n do
     local p = parts[i]
     local ps, sz = p.Position, p.Size
-    local top = ps.Y + sz.Y * 0.5
-    local bot = ps.Y - sz.Y * 0.5
-    if top > maxY then maxY = top end
-    if bot < minY then minY = bot end
+    local dy = ps.Y - rp.Y
     local dx, dz = ps.X - rp.X, ps.Z - rp.Z
-    local r = math.sqrt(dx * dx + dz * dz) + math.max(sz.X, sz.Z) * 0.5
-    if r > maxR then maxR = r end
+    local lat = math.sqrt(dx*dx + dz*dz)
+    if dy <= headOff + C.EMOTE_PART_TOL and dy >= -C.BODY_BOT_Y - C.EMOTE_PART_TOL
+       and lat <= C.EMOTE_LAT_MAX then
+      local top, bot = ps.Y + sz.Y*0.5, ps.Y - sz.Y*0.5
+      if top > maxY then maxY = top end
+      if bot < minY then minY = bot end
+      local r = lat + math.max(sz.X, sz.Z)*0.5
+      if r > maxR then maxR = r end
+    end
   end
+  if maxY == -math.huge then maxY = expTop; minY = expBot; maxR = 1.2 end
+  maxY = math.min(maxY, expTop); minY = math.max(minY, expBot)
+  maxR = math.min(maxR, C.BODY_LAT_MAX)
   local pad = C.BODY_CLAMP_PAD
   local lo, hi = minY + pad, maxY - pad
-  if lo > hi then lo = (minY + maxY) * 0.5; hi = lo end
+  if lo > hi then lo = (minY+maxY)*0.5; hi = lo end
   local y = clamp(pos.Y, lo, hi)
   local dx, dz = pos.X - rp.X, pos.Z - rp.Z
-  local d = math.sqrt(dx * dx + dz * dz)
+  local d = math.sqrt(dx*dx + dz*dz)
   local lim = math.max(maxR - pad, 0.3)
-  if d > lim then local s = lim / d; dx, dz = dx * s, dz * s end
+  if d > lim and d > 0.0001 then local s = lim/d; dx, dz = dx*s, dz*s end
   return Vector3.new(rp.X + dx, y, rp.Z + dz)
 end
 
 local function computeAimWorld(char, dt)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return nil end
-  local head = char:FindFirstChild("Head")
+  readRig(char, root, dt)
   local s = getAimState(char)
   s.noiseT = s.noiseT + dt
-  local topY = (head and head.Position.Y or root.Position.Y + 2.0) + 0.3
+  local topY = stableHeadY(char, root) + 0.3
   local botY = root.Position.Y - 2.5
-
   local wantReeval = true
   if C.AIMPOINT_DEADZONE_ENABLE then
-    local lastEMag = vlen(st.lastErrX or 0, st.lastErrY or 0)
+    local lastE = vlen(st.lastErrX or 0, st.lastErrY or 0)
     st.aimPointReevalT = (st.aimPointReevalT or 0) - dt
-    if lastEMag <= C.AIMPOINT_DEADZONE_PX then
+    if lastE <= C.AIMPOINT_DEADZONE_PX then
       st.aimPointFrozen = true
       if st.aimPointReevalT <= 0 then
-        wantReeval = true
-        st.aimPointReevalT = C.AIMPOINT_REEVAL_TIME
-      else
-        wantReeval = false
-      end
-    elseif lastEMag > C.AIMPOINT_DEADZONE_PX * C.AIMPOINT_UNFREEZE_MULT then
-      st.aimPointFrozen = false
-      wantReeval = true
+        wantReeval = true; st.aimPointReevalT = C.AIMPOINT_REEVAL_TIME
+      else wantReeval = false end
+    elseif lastE > C.AIMPOINT_DEADZONE_PX * C.AIMPOINT_UNFREEZE_MULT then
+      st.aimPointFrozen = false; wantReeval = true
       st.aimPointReevalT = C.AIMPOINT_REEVAL_TIME
     else
       wantReeval = not st.aimPointFrozen
     end
   end
-
   local tgt = s.zoneT
   if wantReeval then
-    local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
-    tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
+    local v = clamp(fbm1(s.noiseT*C.ZONE_FREQ, 400+s.seed, 2)*2.2, -1, 1)
+    tgt = clamp(lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v*0.5+0.5) - C.ZONE_UP_BIAS, C.ZONE_T_MIN, C.ZONE_T_MAX)
     if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
   end
-
   local freeze = C.USER_FREEZE_ZONE and (st.userHold > 0 or st.userYHold > 0)
-  if not freeze and wantReeval then
-    s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
-  end
-
-  local t = clamp(s.zoneT + st.airTShift, 0.0, C.ZONE_T_HARD_MAX)
+  if not freeze and wantReeval then s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt) end
+  local t = clamp(s.zoneT + (st.jumpFrozen and 0 or st.airTShift), 0.0, C.ZONE_T_HARD_MAX)
   local y = lerp(topY, botY, t)
-  local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
-  if freeze then
-    lat = 0
-  elseif C.AIMPOINT_DEADZONE_ENABLE and st.aimPointFrozen then
-    lat = lat * 0.25
-  end
+  local lat = fbm1(s.noiseT*0.5, 410+s.seed, 2) * C.AIM_LATERAL_VARY
+  if freeze then lat = 0
+  elseif st.quiet > 0.01 then lat = lat * (1 - st.quiet)
+  elseif st.aimPointFrozen then lat = lat * 0.25 end
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
   return clampToBody(char, Vector3.new(p.X, y, p.Z))
+end
+
+local function clearJumpFreeze()
+  st.jumpFrozen = false; st.jumpFreezeT = 0
+  st.floorY = nil; st.floorRootY = nil; st.jumpPeakRootY = nil
+end
+
+local function updateJumpFreeze(root, base, dt)
+  if not C.JUMP_FREEZE_ENABLE or not root or not base then return base end
+  local inWindow = st.lockAge < C.JUMP_FREEZE_WINDOW
+  local rootY = root.Position.Y
+  local vy = math.max(root.AssemblyLinearVelocity.Y, st.kinVY or 0)
+  if st.jumpFrozen then
+    st.jumpFreezeT = st.jumpFreezeT + dt
+    if rootY > (st.jumpPeakRootY or rootY) then st.jumpPeakRootY = rootY end
+    local risen = (st.jumpPeakRootY or rootY) > (st.floorRootY or rootY) + C.JUMP_FREEZE_RISE_MIN
+    local landed = risen and rootY <= (st.floorRootY or rootY) + C.JUMP_FREEZE_LAND_TOL
+    if landed or (st.mouseSpeedSmooth or 0) > C.JUMP_FREEZE_CANCEL_MOUSE
+       or not inWindow or st.jumpFreezeT > C.JUMP_FREEZE_MAX_T then
+      clearJumpFreeze()
+    end
+  end
+  if inWindow and not st.jumpFrozen then
+    if vy > C.JUMP_FREEZE_VY and (st.targetAirborne or vy > C.JUMP_FREEZE_VY*1.6)
+       and vy > C.JUMP_FREEZE_STAIR_VY then
+      st.jumpFrozen = true; st.jumpFreezeT = 0
+      st.floorRootY = rootY; st.jumpPeakRootY = rootY; st.floorY = base.Y
+    end
+  end
+  if st.jumpFrozen and st.floorY then return Vector3.new(base.X, st.floorY, base.Z) end
+  return base
 end
 
 local function targetAlive(char)
@@ -1526,29 +1572,26 @@ end
 local function reactDelay(first)
   local d = st.targetWorldD or 0
   local distMul = lerp(1.0, C.RT_DIST_MULT, smoothstep(C.RT_DIST_NEAR, C.RT_DIST_FAR, d))
-  local rt
-  if C.RT_USE_HUMAN then
-    rt = humanRT(distMul)
-    local tv = st.lastTargetVel
-    local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
-    if trp then
-      local av = trp.AssemblyLinearVelocity
-      tv = math.max(tv, math.sqrt(av.X * av.X + av.Z * av.Z))
-    end
-    rt = rt * lerp(1.0, 0.82, smoothstep(C.RT_V0, C.RT_V1, tv))
-  else
-    local tv = st.lastTargetVel
-    local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
-    if trp then
-      local av = trp.AssemblyLinearVelocity
-      tv = math.max(tv, math.sqrt(av.X * av.X + av.Z * av.Z))
-    end
-    rt = lerp(C.RT_SLOW, C.RT_FAST, smoothstep(C.RT_V0, C.RT_V1, tv)) * distMul
-    rt = rt * rRange(1 - C.RT_JITTER, 1 + C.RT_JITTER)
+  local rt = humanRT(distMul)
+  local tv = st.lastTargetVel
+  local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
+  if trp then
+    local av = trp.AssemblyLinearVelocity
+    tv = math.max(tv, math.sqrt(av.X*av.X + av.Z*av.Z))
   end
+  rt = rt * lerp(1.0, 0.82, smoothstep(C.RT_V0, C.RT_V1, tv))
   if st.targetAirborne or math.abs(st.predVy) > C.JUMP_VY then rt = rt * C.JUMP_RT_MULT end
   if first then rt = rt * C.RT_FIRST end
   return rt
+end
+
+local function resetMotion()
+  st.imp:clear()
+  st.impCooldown = 0; st.microImpCd = 0; st.bigImpCd = 0
+  st.vx, st.vy = 0, 0
+  st.outX, st.outY = 0, 0
+  st.nudgePending = false
+  st.reentry:reset(); st.style:reset(); st.hesit:reset()
 end
 
 local function resetPrediction()
@@ -1558,41 +1601,42 @@ local function resetPrediction()
   st.predConf = 1; st.predLog = {}; st.dirChangeT = 0
   st.lastDirSet = false; st.tpIgnore = 0; st.lastTargetPos = nil
   st.kinAx, st.kinAz, st.omega = 0, 0, 0
-  st.amb = {active = false}; st.ambW = 0; st.ambCd = 0; st.ambPos = nil
+  st.amb = {active=false}; st.ambW = 0; st.ambCd = 0; st.ambPos = nil
   st.leadV = Vector3.zero
-  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
-  st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
-  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
-  st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
-  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
-  st.wander:reset(); st.style:reset()
-  st.approachProgress = 0
+  st.prevErrX, st.prevErrY = 0, 0
+  st.overshootDetected = false; st.overshootTimer = 0
+  st.aimBiasX, st.aimBiasY, st.aimBiasTX, st.aimBiasTY, st.aimBiasT = 0,0,0,0,0
+  st.asym:reset(); resetMotion()
   st.aimPointFrozen = false; st.aimPointReevalT = 0
+  st.rigHeadOff = nil; st.rigTorsoOff = nil
+  st.quiet = 0; st.quietT = 0
+  st.slowReactT = 0; st.prevTargetSpeed = 0
+  st.speedRoll = 1; st.tauRoll = 1
+  clearJumpFreeze()
   Vis.guardFrame = -1; Vis.guardOk = true
 end
 
 local function dropTarget()
   st.target, st.targetChar = nil, nil
-  st.hist = {}
-  st.aimWorld = nil
+  st.hist = {}; st.aimWorld = nil
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false
   st.yankInit = false; st.yankDetected = false
-  st.amb = {active = false}; st.ambW = 0
-  st.jump = nil; st.pulse = nil; st.nudge = nil
+  st.amb = {active=false}; st.ambW = 0
   st.lostTimer = 0; st.lostTravel = 0
   st.lastKnownAimWorld = nil
-  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
-  st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
-  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
-  st.aimBiasX = 0; st.aimBiasY = 0; st.aimBiasTX = 0; st.aimBiasTY = 0; st.aimBiasT = 0
-  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
-  st.wander:reset(); st.style:reset()
-  st.approachProgress = 0
+  st.prevErrX, st.prevErrY = 0, 0
+  st.overshootDetected = false; st.overshootTimer = 0
+  st.aimBiasX, st.aimBiasY, st.aimBiasTX, st.aimBiasTY, st.aimBiasT = 0,0,0,0,0
+  resetMotion()
   st.aimPointFrozen = false; st.aimPointReevalT = 0
+  st.rigHeadOff = nil; st.rigTorsoOff = nil
+  st.quiet = 0; st.quietT = 0
+  st.slowReactT = 0; st.prevTargetSpeed = 0
+  clearJumpFreeze()
   Vis.guardFrame = -1; Vis.guardOk = true
 end
 
@@ -1601,25 +1645,19 @@ local function acquireTarget(chosen, wasExisting)
   st.targetWorldD = chosen.wd
   resetPrediction()
   aimStates[chosen.char] = nil
-  st.aimPointFrozen = false; st.aimPointReevalT = 0
+  st.speedRoll = rRange(C.SPEED_ROLL_MIN, C.SPEED_ROLL_MAX)
+  st.tauRoll = rRange(C.TAU_ROLL_MIN, C.TAU_ROLL_MAX)
   st.targetAirborne = false; st.airTShift = 0
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.boost = 0; st.rest = 0; st.restT = 0; st.wasRest = false
-  st.jump = nil; st.pulse = nil; st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX)
-  st.nudge = nil; st.nudgePending = false; st.nudgeCd = 0; st.stableInit = false
+  st.nudgeCd = 0; st.stableInit = false
   st.errTrend = 0; st.prevRawE = 0; st.jumpBlockT = 0
   st.arcBias = (rnd() < 0.5 and -1 or 1) * rRange(0.35, 0.9)
-  st.evRetries = 0
-  st.evState = "wait"
-  st.flickType = RNG:NextInteger(1, 3)
-  st.flickTypeT = C.FLICK_TYPE_SWITCH_T
-
+  st.evRetries = 0; st.evState = "wait"
   st.asym:reroll()
-  st.tremorX = Tremor.new(); st.tremorY = Tremor.new()
-  st.wander:reset(); st.style:reset()
-
+  st.driftX = Drift.new(); st.driftY = Drift.new()
   if wasExisting then
-    st.evTimer = C.SWITCH_RT; st.waitPull = C.SWITCH_PULL; st.waitFF = 0.8; st.switchRamp = 0
+    st.evTimer = C.SWITCH_RT; st.waitPull = C.SWITCH_PULL; st.waitFF = 0.85; st.switchRamp = 0
   else
     st.lockAge = 0
     st.evTimer = reactDelay(true); st.waitPull = C.FIRST_PULL; st.waitFF = C.FIRST_FF; st.switchRamp = 1
@@ -1630,19 +1668,17 @@ local function acquireTarget(chosen, wasExisting)
   st.aimInit = false
   st.yankInit = false; st.yankDetected = false
   st.lastKnownAimWorld = nil
-  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
-  st.targetWasMoving = false; st.targetIsMoving = false; st.stateChangeTimer = 0
   st.lastTargetState = "unknown"; st.stateChangeDelay = 0
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
-  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
+  st.prevErrX, st.prevErrY = 0, 0
+  st.overshootDetected = false; st.overshootTimer = 0
 end
 
-local function shouldKeepCurrentTarget(currentChar, currentWorldD)
-  if not currentChar or not currentChar.Parent then return false end
-  if not targetAlive(currentChar) then return false end
-  if currentWorldD <= C.KEEP_TARGET_OUT_OF_FOV_DIST then return true end
-  return false
+local function shouldKeepCurrentTarget(curChar, curD)
+  if not curChar or not curChar.Parent then return false end
+  if not targetAlive(curChar) then return false end
+  return curD <= C.KEEP_TARGET_OUT_OF_FOV_DIST
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -1691,41 +1727,44 @@ local function getCandidates(cursor, fovR, currentChar)
     seen[char] = true
     local head = char:FindFirstChild("Head")
     table.insert(list, {
-      head = (head and head:IsA("BasePart")) and head or root, char = char, spos = bestS, sd = bestSd,
-      root = root, wd = wd, isCurrent = isCurrent and true or false, trueVisible = trueVisible,
+      head = (head and head:IsA("BasePart")) and head or root, char = char,
+      spos = bestS, sd = bestSd, root = root, wd = wd,
+      isCurrent = isCurrent and true or false, trueVisible = trueVisible,
     })
   end
   for _, p in Players:GetPlayers() do
     if p ~= player then tryAdd(p.Character, C.RANGE_PLAYER, p.Character == currentChar) end
   end
-  if C.AIM_NPC then for _, npc in ipairs(getNPCs()) do tryAdd(npc, C.RANGE_NPC, npc == currentChar) end end
+  if C.AIM_NPC then
+    for _, npc in ipairs(getNPCs()) do tryAdd(npc, C.RANGE_NPC, npc == currentChar) end
+  end
   local umx, umy = st.mouseDeltaX, st.mouseDeltaY
   local um = vlen(umx, umy)
   for _, cd in ipairs(list) do
-    local score = cd.sd + cd.wd * C.SCORE_DIST_W - (cd.isCurrent and C.KEEP_BONUS * (1 - steerH) or 0)
+    local score = cd.sd + cd.wd*C.SCORE_DIST_W - (cd.isCurrent and C.KEEP_BONUS*(1-steerH) or 0)
     if um > 0.5 and steerH > 0 then
       local dx, dy = cd.spos.X - cursor.X, cd.spos.Y - cursor.Y
       local dm = vlen(dx, dy)
       if dm > 1 then
-        score = score - ((dx * umx + dy * umy) / (dm * um)) * C.SWITCH_INTENT_BONUS * steerH
+        score = score - ((dx*umx + dy*umy)/(dm*um)) * C.SWITCH_INTENT_BONUS * steerH
       end
     end
     cd.score = score
   end
-  table.sort(list, function(a, b) return a.score < b.score end)
+  table.sort(list, function(a,b) return a.score < b.score end)
   return list
 end
 
 local function updateYankDetection()
-  if not st.targetChar or st.fovG > 0.1 then st.yankInit = false return end
+  if not st.targetChar then st.yankInit = false return end
   local root = st.targetChar:FindFirstChild("HumanoidRootPart")
   if not root then return end
   local sp = camera:WorldToViewportPoint(root.Position)
   if sp.Z <= 0 then st.yankInit = false return end
   local t = clock()
   if st.yankInit then
-    local dtime = t - st.yankT
-    if dtime > 0.001 and dtime < C.YANK_TIME then
+    local dtm = t - st.yankT
+    if dtm > 0.001 and dtm < C.YANK_TIME then
       if vlen(sp.X - st.yankX, sp.Y - st.yankY) > C.YANK_PIXELS then st.yankDetected = true end
     end
   end
@@ -1737,10 +1776,10 @@ local function userAlong()
   if um < 0.001 then return nil end
   local best = nil
   local em = vlen(st.lastErrX, st.lastErrY)
-  if em > 0.5 then best = (st.mouseDeltaX * st.lastErrX + st.mouseDeltaY * st.lastErrY) / (um * em) end
+  if em > 0.5 then best = (st.mouseDeltaX*st.lastErrX + st.mouseDeltaY*st.lastErrY)/(um*em) end
   local fm = vlen(st.vffX, st.vffY)
   if fm > 40 then
-    local a2 = (st.mouseDeltaX * st.vffX + st.mouseDeltaY * st.vffY) / (um * fm)
+    local a2 = (st.mouseDeltaX*st.vffX + st.mouseDeltaY*st.vffY)/(um*fm)
     if best == nil or a2 > best then best = a2 end
   end
   return best
@@ -1750,9 +1789,9 @@ local function updateUserMove(dt)
   local spd = st.mouseSpeedSmooth or 0
   local demand = 0
   if spd > C.USER_MOVE_VEL_THRESH then
-    demand = clamp((spd - C.USER_MOVE_VEL_THRESH) / C.USER_MOVE_VEL_THRESH, 0, 1)
+    demand = clamp((spd - C.USER_MOVE_VEL_THRESH)/C.USER_MOVE_VEL_THRESH, 0, 1)
     local along = userAlong()
-    if along then demand = demand * (1 - C.USER_MOVE_ALONG_RELIEF * smoothstep(0.15, 0.75, along)) end
+    if along then demand = demand * (1 - C.USER_MOVE_ALONG_RELIEF*smoothstep(0.15,0.75,along)) end
   end
   local tau = (demand > st.userMoveInf) and C.USER_MOVE_ATTACK_TAU or C.USER_MOVE_RELEASE_TAU
   st.userMoveInf = expDecay(st.userMoveInf, demand, tau, dt)
@@ -1771,65 +1810,56 @@ local function updateAssist(dt)
   if C.ASSIST_MODE == "Auto" then target = 1
   elseif C.ASSIST_MODE == "Manual" then target = st.assistT > 0 and 1 or 0
   else target = (st.assistT > 0) and 1 or C.BASE_ASSIST end
-  st.assistK = expDecay(st.assistK, target, target > st.assistK and 0.08 or 0.25, dt)
+  st.assistK = expDecay(st.assistK, target, target > st.assistK and 0.07 or 0.20, dt)
 end
 
 local function selectTarget(cursor, dt)
   if st.targetChar and not targetAlive(st.targetChar) then
-    dropTarget(); st.vx = st.vx * 0.3; st.vy = st.vy * 0.3
+    dropTarget(); st.vx = st.vx*0.4; st.vy = st.vy*0.4
     return
   end
-  local steer = clamp((st.mouseSpeedSmooth or 0) / C.SWITCH_STEER_SPEED, 0, 1)
+  local steer = clamp((st.mouseSpeedSmooth or 0)/C.SWITCH_STEER_SPEED, 0, 1)
   st.steer = steer
-  st.steerHold = math.max(steer, st.steerHold * math.exp(-dt / C.STEER_HOLD_TAU))
+  st.steerHold = math.max(steer, st.steerHold * math.exp(-dt/C.STEER_HOLD_TAU))
   local steerH = st.steerHold
   do
     local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
     local em = vlen(st.lastErrX, st.lastErrY)
     local away = false
     if st.target and um > 0.5 and em > 3 and (st.mouseSpeedSmooth or 0) > C.RELEASE_INTENT_SPEED then
-      local along = (st.mouseDeltaX * st.lastErrX + st.mouseDeltaY * st.lastErrY) / (um * em)
+      local along = (st.mouseDeltaX*st.lastErrX + st.mouseDeltaY*st.lastErrY)/(um*em)
       if along < C.RELEASE_INTENT_ALONG then away = true end
     end
-    if away then st.releaseT = st.releaseT + dt else st.releaseT = math.max(st.releaseT - dt * 2, 0) end
+    if away then st.releaseT = st.releaseT + dt else st.releaseT = math.max(st.releaseT - dt*2, 0) end
     st.userRelease = st.releaseT > C.RELEASE_INTENT_TIME
   end
-
   if st.yankDetected and st.targetChar then dropTarget() return end
-
   local c = getCandidates(cursor, C.FOV, st.targetChar)
   local haveCur = st.target and st.targetChar and targetAlive(st.targetChar)
-
   if haveCur then
     local inFov = false
-    for _, cd in ipairs(c) do
-      if cd.char == st.targetChar then inFov = true; break end
-    end
+    for _, cd in ipairs(c) do if cd.char == st.targetChar then inFov = true break end end
     if not inFov then
       if not st.targetOutOfFov then st.targetOutOfFov = true; st.outOfFovTimer = 0 end
       st.outOfFovTimer = st.outOfFovTimer + dt
       if shouldKeepCurrentTarget(st.targetChar, st.targetWorldD) then
         if st.outOfFovTimer < C.KEEP_TARGET_OUT_OF_FOV_TIME then
-          st.lastValidTime = clock()
-          return
+          st.lastValidTime = clock(); return
         end
       end
     else
-      st.targetOutOfFov = false
-      st.outOfFovTimer = 0
+      st.targetOutOfFov = false; st.outOfFovTimer = 0
     end
   end
-
   if haveCur and st.aimVisible then
     local filtered = {}
     for _, cd in ipairs(c) do
-      if cd.isCurrent or cd.wd <= (st.targetWorldD or 0) * C.SWITCH_MAX_DIST_RATIO + C.SWITCH_DIST_SLACK then
-        filtered[#filtered + 1] = cd
+      if cd.isCurrent or cd.wd <= (st.targetWorldD or 0)*C.SWITCH_MAX_DIST_RATIO + C.SWITCH_DIST_SLACK then
+        filtered[#filtered+1] = cd
       end
     end
     c = filtered
   end
-
   if #c == 0 then
     if st.target and st.targetChar and st.targetChar.Parent then
       local grace = st.userRelease and 0 or C.STICKY_GRACE
@@ -1838,7 +1868,6 @@ local function selectTarget(cursor, dt)
     end
     return
   end
-
   local best = c[1]
   if st.targetChar and best.char == st.targetChar then
     st.targetWorldD = best.wd
@@ -1846,50 +1875,37 @@ local function selectTarget(cursor, dt)
     if best.trueVisible then st.lastVisTime = clock() end
     return
   end
-
   local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
-  local strongMouseIntent = (um > C.SWITCH_INTENT_MOUSE_MIN and steerH > 0.25) or st.userRelease
-
+  local strongIntent = (um > C.SWITCH_INTENT_MOUSE_MIN and steerH > 0.25) or st.userRelease
   local shouldSwitch = false
   if not st.target or not st.targetChar or not st.targetChar.Parent then
     shouldSwitch = true
   else
     local curScore, curVis, found = nil, true, false
     for _, cd in ipairs(c) do
-      if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
+      if cd.char == st.targetChar then curScore=cd.score; curVis=cd.trueVisible; found=true break end
     end
-    if strongMouseIntent and found and best.char ~= st.targetChar
-       and (curScore == nil or (curScore - (best.score or 0)) > C.SWITCH_MARGIN * 0.3) then
+    if strongIntent and found and best.char ~= st.targetChar
+       and (curScore == nil or (curScore - (best.score or 0)) > C.SWITCH_MARGIN*0.3) then
       shouldSwitch = true
     elseif not found then
-      if (clock() - st.lastValidTime) > 0.15 and (steerH > 0.1 or st.userRelease) then
-        shouldSwitch = true
-      elseif shouldKeepCurrentTarget(st.targetChar, st.targetWorldD) then
-        shouldSwitch = false
-      elseif (clock() - st.lastValidTime) > 0.10 and (steerH > 0.08 or st.userRelease) then
-        shouldSwitch = true
-      end
+      if (clock()-st.lastValidTime) > 0.15 and (steerH > 0.1 or st.userRelease) then shouldSwitch = true
+      elseif shouldKeepCurrentTarget(st.targetChar, st.targetWorldD) then shouldSwitch = false
+      elseif (clock()-st.lastValidTime) > 0.10 and (steerH > 0.08 or st.userRelease) then shouldSwitch = true end
     else
-      local scoreDiff = (curScore or 0) - (best.score or 0)
-      local requiredMargin = C.SWITCH_MARGIN * (1 - steerH * 0.8)
-      if strongMouseIntent then requiredMargin = requiredMargin * 0.2 end
-      if scoreDiff > requiredMargin and (steerH > 0.03 or not curVis or st.userRelease) then
-        shouldSwitch = true
-      end
+      local diff = (curScore or 0) - (best.score or 0)
+      local need = C.SWITCH_MARGIN * (1 - steerH*0.8)
+      if strongIntent then need = need * 0.2 end
+      if diff > need and (steerH > 0.03 or not curVis or st.userRelease) then shouldSwitch = true end
     end
   end
-
-  if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent and not strongMouseIntent then
+  if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent and not strongIntent then
     if st.pendChar == best.char then st.pendT = st.pendT + dt else st.pendChar = best.char; st.pendT = 0 end
-    if st.pendT < C.SWITCH_DWELL * (1 - 0.9 * steerH) and not st.userRelease then shouldSwitch = false end
+    if st.pendT < C.SWITCH_DWELL*(1-0.9*steerH) and not st.userRelease then shouldSwitch = false end
   else
     st.pendChar = nil; st.pendT = 0
   end
-
-  if (clock() - st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL and not strongMouseIntent then
-    shouldSwitch = false
-  end
-
+  if (clock()-st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL and not strongIntent then shouldSwitch = false end
   if shouldSwitch then
     acquireTarget(best, st.target ~= nil)
     st.lastSwitchTime = clock()
@@ -1899,73 +1915,67 @@ end
 local function pushHistory(rootPos)
   local t = clock()
   if st.lastHistPos and st.lastHistTime > 0 then
-    local dt_ = t - st.lastHistTime
-    if dt_ > 0.0001 then
+    local dtm = t - st.lastHistTime
+    if dtm > 0.0001 then
       local jump = (rootPos - st.lastHistPos).Magnitude
-      if jump > C.PRED_SAMPLE_MAX_JUMP or jump / dt_ > C.PRED_SAMPLE_MAX_VEL then
+      if jump > C.PRED_SAMPLE_MAX_JUMP or jump/dtm > C.PRED_SAMPLE_MAX_VEL then
         st.hist = {}; st.predLog = {}; st.kinInit = false; st.tpIgnore = C.TP_RESET_T
         st.predInit = false; st.predVx, st.predVz = 0, 0
         st.lastHistPos = rootPos; st.lastHistTime = t
-        table.insert(st.hist, {pos = rootPos, t = t})
+        table.insert(st.hist, {pos=rootPos, t=t})
         return
       end
     end
   end
   if st.lastHistTime > 0 and (t - st.lastHistTime) < 0.004 then return end
-  table.insert(st.hist, {pos = rootPos, t = t})
+  table.insert(st.hist, {pos=rootPos, t=t})
   while #st.hist > 50 do table.remove(st.hist, 1) end
   st.lastHistPos = rootPos; st.lastHistTime = t
 end
 
 local function updateKin(pos, t)
-  local px0, py0, pz0 = pos.X, pos.Y, pos.Z
+  local px, py, pz = pos.X, pos.Y, pos.Z
   if not st.kinInit then
-    st.kinX, st.kinY, st.kinZ = px0, py0, pz0
+    st.kinX, st.kinY, st.kinZ = px, py, pz
     st.kinVX, st.kinVY, st.kinVZ = 0, 0, 0
-    st.kinLastT = t
-    st.kinLastPos = {px0, py0, pz0}
-    st.kinInit = true
-    st.kinAx, st.kinAz, st.omega = 0, 0, 0
+    st.kinLastT = t; st.kinLastPos = {px, py, pz}
+    st.kinInit = true; st.kinAx, st.kinAz, st.omega = 0, 0, 0
     return
   end
-  local dtS = t - st.kinLastT
-  if dtS < 0.002 then return end
+  local dts = t - st.kinLastT
+  if dts < 0.002 then return end
   local lp = st.kinLastPos
-  local mdx, mdy, mdz = px0 - lp[1], py0 - lp[2], pz0 - lp[3]
-  local moved = math.sqrt(mdx * mdx + mdy * mdy + mdz * mdz)
-  if moved < C.KIN_MIN_MOVE then
-    if dtS >= C.KIN_MAX_HOLD then
-      st.kinVX = st.kinVX * 0.3; st.kinVY = st.kinVY * 0.3; st.kinVZ = st.kinVZ * 0.3
-      st.kinAx = st.kinAx * 0.3; st.kinAz = st.kinAz * 0.3; st.omega = st.omega * 0.3
-      st.kinX, st.kinY, st.kinZ = px0, py0, pz0
+  local mdx, mdy, mdz = px-lp[1], py-lp[2], pz-lp[3]
+  if math.sqrt(mdx*mdx + mdy*mdy + mdz*mdz) < C.KIN_MIN_MOVE then
+    if dts >= C.KIN_MAX_HOLD then
+      st.kinVX, st.kinVY, st.kinVZ = st.kinVX*0.3, st.kinVY*0.3, st.kinVZ*0.3
+      st.kinAx, st.kinAz, st.omega = st.kinAx*0.3, st.kinAz*0.3, st.omega*0.3
+      st.kinX, st.kinY, st.kinZ = px, py, pz
       st.kinLastT = t
     end
     return
   end
-  dtS = math.min(dtS, 0.25)
-  local ex = st.kinX + st.kinVX * dtS
-  local ey = st.kinY + st.kinVY * dtS
-  local ez = st.kinZ + st.kinVZ * dtS
-  local rx, ry, rz = px0 - ex, py0 - ey, pz0 - ez
+  dts = math.min(dts, 0.25)
+  local ex = st.kinX + st.kinVX*dts
+  local ey = st.kinY + st.kinVY*dts
+  local ez = st.kinZ + st.kinVZ*dts
+  local rx, ry, rz = px-ex, py-ey, pz-ez
   local a, b = C.KIN_ALPHA, C.KIN_BETA
   local ovx, ovz = st.kinVX, st.kinVZ
-  st.kinX, st.kinY, st.kinZ = ex + a * rx, ey + a * ry, ez + a * rz
-  st.kinVX = st.kinVX + (b / dtS) * rx
-  st.kinVY = st.kinVY + (b / dtS) * ry
-  st.kinVZ = st.kinVZ + (b / dtS) * rz
-  local ax = clamp((st.kinVX - ovx) / dtS, -40, 40)
-  local az = clamp((st.kinVZ - ovz) / dtS, -40, 40)
-  st.kinAx = st.kinAx + (ax - st.kinAx) * 0.35
-  st.kinAz = st.kinAz + (az - st.kinAz) * 0.35
-  local vsq = st.kinVX * st.kinVX + st.kinVZ * st.kinVZ
+  st.kinX, st.kinY, st.kinZ = ex+a*rx, ey+a*ry, ez+a*rz
+  st.kinVX = st.kinVX + (b/dts)*rx
+  st.kinVY = st.kinVY + (b/dts)*ry
+  st.kinVZ = st.kinVZ + (b/dts)*rz
+  st.kinAx = st.kinAx + (clamp((st.kinVX-ovx)/dts,-40,40) - st.kinAx)*0.35
+  st.kinAz = st.kinAz + (clamp((st.kinVZ-ovz)/dts,-40,40) - st.kinAz)*0.35
+  local vsq = st.kinVX*st.kinVX + st.kinVZ*st.kinVZ
   if vsq > 4 then
-    local om = (st.kinVX * st.kinAz - st.kinVZ * st.kinAx) / vsq
-    st.omega = st.omega + (clamp(om, -3, 3) - st.omega) * 0.3
+    local om = (st.kinVX*st.kinAz - st.kinVZ*st.kinAx)/vsq
+    st.omega = st.omega + (clamp(om,-3,3) - st.omega)*0.3
   else
     st.omega = st.omega * 0.7
   end
-  st.kinLastT = t
-  st.kinLastPos = {px0, py0, pz0}
+  st.kinLastT = t; st.kinLastPos = {px, py, pz}
 end
 
 local function updatePred(dt)
@@ -1973,13 +1983,13 @@ local function updatePred(dt)
   if n < 1 then return end
   local last = st.hist[n]
   updateKin(last.pos, last.t)
-  local srcX, srcZ, srcY = st.kinVX, st.kinVZ, st.kinVY
-  local vmag = math.sqrt(srcX * srcX + srcZ * srcZ)
+  local sx, sz, sy = st.kinVX, st.kinVZ, st.kinVY
+  local vmag = math.sqrt(sx*sx + sz*sz)
   if vmag > 0.3 then
-    local dx, dz = srcX / vmag, srcZ / vmag
+    local dx, dz = sx/vmag, sz/vmag
     if st.lastDirSet then
-      local dot = dx * st.lastDirX + dz * st.lastDirZ
-      st.predictability = expDecay(st.predictability, (dot + 1) * 0.5, 0.2, dt)
+      local dot = dx*st.lastDirX + dz*st.lastDirZ
+      st.predictability = expDecay(st.predictability, (dot+1)*0.5, 0.2, dt)
       if dot < C.DIR_DOT then st.dirChangeT = C.DIR_PENALTY_T end
     end
     st.lastDirX, st.lastDirZ, st.lastDirSet = dx, dz, true
@@ -1988,54 +1998,55 @@ local function updatePred(dt)
   end
   st.dirChangeT = math.max(st.dirChangeT - dt, 0)
   local tau = vmag > C.PRED_INERTIA_FAST_VEL and C.PRED_INERTIA_FAST_TAU or C.PRED_INERTIA_TAU
-  local pmag = math.sqrt(st.predVx * st.predVx + st.predVz * st.predVz)
+  local pmag = math.sqrt(st.predVx*st.predVx + st.predVz*st.predVz)
   if st.predInit and pmag > 2 then
     if vmag > 2 then
-      local dotv = (srcX * st.predVx + srcZ * st.predVz) / (vmag * pmag)
-      if dotv < 0.35 then tau = math.min(tau, 0.09) end
+      local dv = (sx*st.predVx + sz*st.predVz)/(vmag*pmag)
+      if dv < 0.35 then tau = math.min(tau, 0.09) end
     end
-    if vmag < pmag * 0.4 then tau = math.min(tau, 0.10) end
+    if vmag < pmag*0.4 then tau = math.min(tau, 0.10) end
   end
   if not st.predInit then
-    st.predVx, st.predVz, st.predVy = srcX, srcZ, srcY
+    st.predVx, st.predVz, st.predVy = sx, sz, sy
     st.predInit = true
   else
-    st.predVx = expDecay(st.predVx, srcX, tau, dt)
-    st.predVz = expDecay(st.predVz, srcZ, tau, dt)
-    st.predVy = expDecay(st.predVy, srcY, 0.06, dt)
+    st.predVx = expDecay(st.predVx, sx, tau, dt)
+    st.predVz = expDecay(st.predVz, sz, tau, dt)
+    st.predVy = expDecay(st.predVy, sy, 0.06, dt)
   end
-  local ffm = math.sqrt(st.ffVx * st.ffVx + st.ffVz * st.ffVz)
-  local ffTau = (vmag < ffm) and C.FF_VEL_TAU_DOWN or C.FF_VEL_TAU
-  st.ffVx = expDecay(st.ffVx, srcX, ffTau, dt)
-  st.ffVz = expDecay(st.ffVz, srcZ, ffTau, dt)
-  local vX, vZ = srcX - st.predVx, srcZ - st.predVz
-  st.predVar = expDecay(st.predVar, math.sqrt(vX * vX + vZ * vZ), 0.10, dt)
-  st.lastTargetVel = math.sqrt(st.predVx * st.predVx + st.predVz * st.predVz)
+  local ffm = math.sqrt(st.ffVx*st.ffVx + st.ffVz*st.ffVz)
+  local fft = (vmag < ffm) and C.FF_VEL_TAU_DOWN or C.FF_VEL_TAU
+  st.ffVx = expDecay(st.ffVx, sx, fft, dt)
+  st.ffVz = expDecay(st.ffVz, sz, fft, dt)
+  local vX, vZ = sx - st.predVx, sz - st.predVz
+  st.predVar = expDecay(st.predVar, math.sqrt(vX*vX + vZ*vZ), 0.10, dt)
+  st.lastTargetVel = math.sqrt(st.predVx*st.predVx + st.predVz*st.predVz)
   local conf = 1.0
-  if st.predVar > C.PRED_VARIANCE_MAX then conf = conf * clamp(1 - (st.predVar - C.PRED_VARIANCE_MAX) / 8.0, 0, 1) end
+  if st.predVar > C.PRED_VARIANCE_MAX then
+    conf = conf * clamp(1 - (st.predVar - C.PRED_VARIANCE_MAX)/8.0, 0, 1)
+  end
   if st.predictability < C.PRED_CONSISTENCY_MIN then
-    conf = conf * clamp(1 - (C.PRED_CONSISTENCY_MIN - st.predictability) * 1.2, 0, 1)
+    conf = conf * clamp(1 - (C.PRED_CONSISTENCY_MIN - st.predictability)*1.2, 0, 1)
   end
   if st.dirChangeT > 0 then conf = conf * C.DIR_PENALTY end
-  conf = math.max(C.PRED_CONFIDENCE_MIN, conf)
-  st.predConf = expDecay(st.predConf, conf, C.PRED_CONF_TAU, dt)
+  st.predConf = expDecay(st.predConf, math.max(C.PRED_CONFIDENCE_MIN, conf), C.PRED_CONF_TAU, dt)
 end
 
 local function updatePredLearn(rootPos, leadAlong)
   local t = clock()
   local vx, vz = st.ffVx, st.ffVz
-  local sp = math.sqrt(vx * vx + vz * vz)
+  local sp = math.sqrt(vx*vx + vz*vz)
   local log = st.predLog
   if sp > C.PRED_LEARN_MIN_SPEED then
-    log[#log + 1] = { t = t, pos = rootPos, dx = vx / sp, dz = vz / sp, lead = leadAlong }
+    log[#log+1] = {t=t, pos=rootPos, dx=vx/sp, dz=vz/sp, lead=leadAlong}
   end
-  local h = C.PRED_LEARN_H_BASE + C.PRED_LEARN_H_DIST * (st.targetWorldD or 0)
+  local h = C.PRED_LEARN_H_BASE + C.PRED_LEARN_H_DIST*(st.targetWorldD or 0)
   while #log > 0 and (t - log[1].t) >= h do
     local e = table.remove(log, 1)
-    if (t - e.t) < h * 2.5 and e.lead > 0.25 then
-      local disp = (rootPos.X - e.pos.X) * e.dx + (rootPos.Z - e.pos.Z) * e.dz
-      local r = clamp(disp / e.lead, 0.2, 3.0)
-      st.predLearn = clamp(lerp(st.predLearn, st.predLearn * r, C.PRED_LEARN_RATE), C.PRED_LEARN_MIN, C.PRED_LEARN_MAX)
+    if (t - e.t) < h*2.5 and e.lead > 0.25 then
+      local disp = (rootPos.X - e.pos.X)*e.dx + (rootPos.Z - e.pos.Z)*e.dz
+      local r = clamp(disp/e.lead, 0.2, 3.0)
+      st.predLearn = clamp(lerp(st.predLearn, st.predLearn*r, C.PRED_LEARN_RATE), C.PRED_LEARN_MIN, C.PRED_LEARN_MAX)
     end
   end
   while #log > 90 do table.remove(log, 1) end
@@ -2043,17 +2054,16 @@ end
 
 local function predCloseScale()
   local d = st.targetWorldD or 99
-  local t = clamp((d - C.PRED_CLOSE_NEAR) / math.max(C.PRED_CLOSE_FAR - C.PRED_CLOSE_NEAR, 1), 0, 1)
-  t = t * t * (3 - 2 * t)
-  return lerp(C.PRED_CLOSE_MIN_SCALE, 1.0, t)
+  local t = clamp((d - C.PRED_CLOSE_NEAR)/math.max(C.PRED_CLOSE_FAR - C.PRED_CLOSE_NEAR, 1), 0, 1)
+  return lerp(C.PRED_CLOSE_MIN_SCALE, 1.0, t*t*(3-2*t))
 end
 
 local function predMidBoost()
   local d = st.targetWorldD or 0
-  local mid = (C.PRED_MID_START + C.PRED_MID_END) * 0.5
+  local mid = (C.PRED_MID_START + C.PRED_MID_END)*0.5
   local up = smoothstep(C.PRED_MID_START, mid, d)
-  local down = 1 - smoothstep(mid, C.PRED_MID_END, d)
-  return 1 + (C.PRED_MID_BOOST - 1) * (up * down)
+  local dn = 1 - smoothstep(mid, C.PRED_MID_END, d)
+  return 1 + (C.PRED_MID_BOOST - 1)*(up*dn)
 end
 
 local function lateralizeVel(vx, vz)
@@ -2061,104 +2071,93 @@ local function lateralizeVel(vx, vz)
   if not trp then return vx, vz end
   local cp = camera.CFrame.Position
   local rx, rz = trp.Position.X - cp.X, trp.Position.Z - cp.Z
-  local rm = math.sqrt(rx * rx + rz * rz)
+  local rm = math.sqrt(rx*rx + rz*rz)
   if rm <= 1 then return vx, vz end
-  rx, rz = rx / rm, rz / rm
-  local dist3 = math.sqrt(rm * rm + (trp.Position.Y - cp.Y) ^ 2)
-  local elev = math.abs(cp.Y - trp.Position.Y) / math.max(dist3, 1)
+  rx, rz = rx/rm, rz/rm
+  local d3 = math.sqrt(rm*rm + (trp.Position.Y - cp.Y)^2)
+  local elev = math.abs(cp.Y - trp.Position.Y)/math.max(d3, 1)
   local keep = lerp(C.PRED_RADIAL_KEEP, 0.7, smoothstep(0.06, 0.30, elev))
-  local vr = vx * rx + vz * rz
-  return vx - vr * rx * (1 - keep), vz - vr * rz * (1 - keep)
+  local vr = vx*rx + vz*rz
+  return vx - vr*rx*(1-keep), vz - vr*rz*(1-keep)
 end
 
 local function computeLead(dt, rootPos)
   if st.tpIgnore > 0 then st.tpIgnore = st.tpIgnore - dt return Vector3.zero, 0 end
   local pvx, pvz = lateralizeVel(st.predVx, st.predVz)
-  local vmag = math.sqrt(pvx * pvx + pvz * pvz)
+  local vmag = math.sqrt(pvx*pvx + pvz*pvz)
   local py = 0
-  if st.targetAirborne and st.predVy < 0 then py = clamp(st.predVy * C.AIR_LEAD_FALL, -C.AIR_Y_MAX, 0) end
-
-  local gVel = smoothstep(C.PRED_V0, C.PRED_V1, vmag)
-  local gDir = smoothstep(C.PRED_CONSIST_GATE0, C.PRED_CONSIST_GATE1, st.predictability)
-  local gateCombined = gVel * C.PRED_GATE_VEL_SOFT + gDir * C.PRED_GATE_DIR_SOFT
-  if vmag > C.PRED_V0 * 0.5 then
-    gateCombined = math.max(gateCombined, C.PRED_GATE_FLOOR)
+  if st.jumpFrozen then py = 0
+  elseif st.targetAirborne and st.predVy < 0 then
+    py = clamp(st.predVy*C.AIR_LEAD_FALL, -C.AIR_Y_MAX, 0)
   end
-  local gate = gateCombined
-
+  local gV = smoothstep(C.PRED_V0, C.PRED_V1, vmag)
+  local gD = smoothstep(C.PRED_CONSIST_GATE0, C.PRED_CONSIST_GATE1, st.predictability)
+  local gate = gV*C.PRED_GATE_VEL_SOFT + gD*C.PRED_GATE_DIR_SOFT
+  if vmag > C.PRED_V0*0.5 then gate = math.max(gate, C.PRED_GATE_FLOOR) end
   if gate <= 0.001 or vmag < 0.3 then return Vector3.new(0, py, 0), 0 end
-
-  local ramp = 1 - math.exp(-st.lockAge / C.PRED_RAMP_TAU)
-  local tau = clamp(C.PRED_T_BASE + C.PRED_T_DIST * (st.targetWorldD or 0), 0, C.PRED_T_MAX)
-  local vdx, vdz = pvx / vmag, pvz / vmag
-  local ang = clamp(st.omega * tau * 0.5 * C.PRED_CURVE_GAIN, -C.PRED_CURVE_MAX_ANG, C.PRED_CURVE_MAX_ANG)
+  local ramp = 1 - math.exp(-st.lockAge/C.PRED_RAMP_TAU)
+  local tau = clamp(C.PRED_T_BASE + C.PRED_T_DIST*(st.targetWorldD or 0), 0, C.PRED_T_MAX)
+  local vdx, vdz = pvx/vmag, pvz/vmag
+  local ang = clamp(st.omega*tau*0.5*C.PRED_CURVE_GAIN, -C.PRED_CURVE_MAX_ANG, C.PRED_CURVE_MAX_ANG)
   if math.abs(ang) > 0.001 then vdx, vdz = rotate2D(vdx, vdz, ang) end
-  local aAlong = st.kinAx * vdx + st.kinAz * vdz
-  local vproj = clamp(vmag + aAlong * tau * 0.5, 0, vmag * 1.10)
-  local lead = vproj * tau * gate * st.predConf * ramp * st.predLearn * C.PRED_GAIN
+  local vproj = clamp(vmag + (st.kinAx*vdx + st.kinAz*vdz)*tau*0.5, 0, vmag*1.10)
+  local lead = vproj*tau*gate*st.predConf*ramp*st.predLearn*C.PRED_GAIN
   lead = lead * predMidBoost()
-  lead = math.min(lead, vmag * tau * C.PRED_GAIN * 1.25, C.PRED_MAX)
+  lead = math.min(lead, vmag*tau*C.PRED_GAIN*1.25, C.PRED_MAX)
   local farT = smoothstep(C.PRED_FAR_START, C.PRED_FAR_END, st.targetWorldD or 0)
   lead = math.min(lead, lerp(C.PRED_BODY_CAP, C.PRED_BODY_CAP_FAR, farT))
   lead = lead * predCloseScale()
   if lead > 0.2 and vmag >= C.SURFACE_VEL_MIN then
-    local hit = Vis.wallDist(st.targetChar, rootPos, Vector3.new(vdx, 0, vdz) * (lead + C.SURFACE_MARGIN * 2 + 2))
+    local hit = Vis.wallDist(st.targetChar, rootPos, Vector3.new(vdx,0,vdz)*(lead + C.SURFACE_MARGIN*2 + 2))
     if hit then lead = math.min(lead, math.max(0, hit - C.SURFACE_MARGIN)) end
   end
-  return Vector3.new(vdx * lead, py, vdz * lead), lead
+  return Vector3.new(vdx*lead, py, vdz*lead), lead
 end
 
 local function updateAmbush(dt, rootPos, baseY, dist)
   if not C.AMB_ENABLE then
-    st.amb = {active = false}
-    st.ambW = expDecay(st.ambW, 0, 0.1, dt)
-    return
+    st.amb = {active=false}; st.ambW = expDecay(st.ambW, 0, 0.1, dt); return
   end
   local a = st.amb
   local lvx, lvz = lateralizeVel(st.predVx, st.predVz)
-  local sp = math.sqrt(lvx * lvx + lvz * lvz)
+  local sp = math.sqrt(lvx*lvx + lvz*lvz)
   st.ambCd = math.max(st.ambCd - dt, 0)
   if a.active then
     a.t = a.t + dt
     local dx, dz = rootPos.X - a.pos.X, rootPos.Z - a.pos.Z
-    local d = math.sqrt(dx * dx + dz * dz)
+    local d = math.sqrt(dx*dx + dz*dz)
     if d < a.minD then a.minD = d end
-    local why = nil
+    local why
     if d < C.AMB_ARRIVE then why = "arrive"
     elseif d > a.minD + C.AMB_DIVERGE then why = "diverge"
     elseif sp < 1.5 and a.t > 0.25 then why = "stop"
     elseif a.t > C.AMB_MAX_T then why = "time" end
     if why then
-      st.amb = {active = false}
-      st.ambCd = C.AMB_COOLDOWN
+      st.amb = {active=false}; st.ambCd = C.AMB_COOLDOWN
       if why ~= "arrive" then
-        st.evState = "wait"; st.evTimer = reactDelay(false) * 0.7
+        st.evState = "wait"; st.evTimer = reactDelay(false)*0.7
         st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
       end
     end
   elseif st.ambCd <= 0 and sp > C.AMB_MIN_SPEED and dist > C.AMB_MIN_DIST
-         and st.predictability > C.AMB_MIN_PRED and st.lockAge > C.AMB_MIN_LOCK
-         and st.evState == "in" and st.rest < 0.2 and st.fovG < 0.2 and st.userMoveInf < 0.2
-         and not st.hidden then
-    local leadT = clamp(C.AMB_T0 + dist * C.AMB_T1, C.AMB_T0, C.AMB_TMAX)
+     and st.predictability > C.AMB_MIN_PRED and st.lockAge > C.AMB_MIN_LOCK
+     and st.evState == "in" and st.rest < 0.2 and st.userMoveInf < 0.2
+     and not st.hidden and not st.jumpFrozen then
+    local lt = clamp(C.AMB_T0 + dist*C.AMB_T1, C.AMB_T0, C.AMB_TMAX)
     local origin = Vector3.new(rootPos.X, baseY, rootPos.Z)
-    local vec = Vector3.new(lvx * leadT, 0, lvz * leadT)
+    local vec = Vector3.new(lvx*lt, 0, lvz*lt)
     local len = vec.Magnitude
     local hit = Vis.wallDist(st.targetChar, origin, vec)
     if hit then len = math.max(hit - 1.0, 0) end
     if len > C.AMB_MIN_LEN then
-      local pos = origin + vec.Unit * len
+      local pos = origin + vec.Unit*len
       if Vis.line(Vis.camPos, pos, st.targetChar) then
-        st.amb = {active = true, pos = pos, t = 0, minD = len}
+        st.amb = {active=true, pos=pos, t=0, minD=len}
         st.ambPos = pos
-        st.evState = "wait"; st.evTimer = reactDelay(false) * 0.8
-        st.waitPull = C.LOST_PULL; st.waitFF = 0.1; st.evRetries = 0
-      else
-        st.ambCd = 0.4
-      end
-    else
-      st.ambCd = 0.5
-    end
+        st.evState = "wait"; st.evTimer = reactDelay(false)*0.8
+        st.waitPull = C.LOST_PULL; st.waitFF = 0.2; st.evRetries = 0
+      else st.ambCd = 0.4 end
+    else st.ambCd = 0.5 end
   end
   local w = st.amb.active and 1 or 0
   st.ambW = expDecay(st.ambW, w, w > st.ambW and C.AMB_IN_TAU or C.AMB_OUT_TAU, dt)
@@ -2168,13 +2167,12 @@ local function updateTargetState(dt)
   if not st.targetChar then return end
   local root = st.targetChar:FindFirstChild("HumanoidRootPart")
   if not root then return end
-  local vel = root.AssemblyLinearVelocity
-  local speed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
-  local currentState = speed > C.REST_VEL and "moving" or "idle"
-  if currentState ~= st.lastTargetState and st.lastTargetState ~= "unknown" then
+  local v = root.AssemblyLinearVelocity
+  local cur = math.sqrt(v.X*v.X + v.Z*v.Z) > C.REST_VEL and "moving" or "idle"
+  if cur ~= st.lastTargetState and st.lastTargetState ~= "unknown" then
     st.stateChangeDelay = C.STATE_CHANGE_DELAY
   end
-  st.lastTargetState = currentState
+  st.lastTargetState = cur
   if st.stateChangeDelay > 0 then st.stateChangeDelay = st.stateChangeDelay - dt end
 end
 
@@ -2182,12 +2180,12 @@ local function updateEnemySpeed(dt)
   if not st.targetChar then st.enemySpeedSmooth = 0 return end
   local root = st.targetChar:FindFirstChild("HumanoidRootPart")
   if not root then st.enemySpeedSmooth = 0 return end
-  local vel = root.AssemblyLinearVelocity
-  st.enemySpeedSmooth = expDecay(st.enemySpeedSmooth, math.sqrt(vel.X*vel.X + vel.Z*vel.Z), C.ENEMY_SPEED_DETECT_TAU, dt)
+  local v = root.AssemblyLinearVelocity
+  st.enemySpeedSmooth = expDecay(st.enemySpeedSmooth, math.sqrt(v.X*v.X + v.Z*v.Z), C.ENEMY_SPEED_DETECT_TAU, dt)
 end
 
 local function updateAimBias(dt)
-  if not C.AIM_BIAS_ENABLE then st.aimBiasX = 0; st.aimBiasY = 0 return end
+  if not C.AIM_BIAS_ENABLE then st.aimBiasX, st.aimBiasY = 0, 0 return end
   st.aimBiasT = st.aimBiasT - dt
   if st.aimBiasT <= 0 then
     st.aimBiasT = rRange(C.AIM_BIAS_MIN_T, C.AIM_BIAS_MAX_T)
@@ -2202,30 +2200,50 @@ end
 local function aimBiasScale()
   local d = st.targetWorldD or 0
   local s = lerp(C.AIM_BIAS_NEAR_SCL, C.AIM_BIAS_FAR_SCL, smoothstep(C.AIM_BIAS_SCL_NEAR, C.AIM_BIAS_SCL_FAR, d))
-  local sp = st.enemySpeedSmooth or 0
-  return s * lerp(1.0, C.AIM_BIAS_MOVE_REDUCE, smoothstep(8, 26, sp))
+  return s * lerp(1.0, C.AIM_BIAS_MOVE_REDUCE, smoothstep(8, 26, st.enemySpeedSmooth or 0))
 end
 
-local function updateOvershootDetection(errX, errY, dt)
+local function updateOvershoot(errX, errY, dt)
   if not C.OVERSHOOT_ENABLE then return 1.0 end
-  local eMag = vlen(errX, errY)
-  local prevMag = vlen(st.prevErrX, st.prevErrY)
-  local dotProduct = 0
-  if prevMag > 2 and eMag > 2 then
-    dotProduct = (errX * st.prevErrX + errY * st.prevErrY) / (eMag * prevMag)
-  end
-  local trackVel = vlen(st.vx, st.vy)
-  if dotProduct < -0.3 and trackVel > C.OVERSHOOT_MIN_VEL and prevMag > 4 then
-    st.overshootDetected = true
-    st.overshootTimer = C.OVERSHOOT_DETECT_TAU
+  local eM = vlen(errX, errY)
+  local pM = vlen(st.prevErrX, st.prevErrY)
+  local dot = 0
+  if pM > 2 and eM > 2 then dot = (errX*st.prevErrX + errY*st.prevErrY)/(eM*pM) end
+  if dot < -0.3 and vlen(st.vx, st.vy) > C.OVERSHOOT_MIN_VEL and pM > 4 then
+    st.overshootDetected = true; st.overshootTimer = C.OVERSHOOT_DETECT_TAU
   end
   if st.overshootTimer > 0 then
     st.overshootTimer = st.overshootTimer - dt
     if st.overshootTimer <= 0 then st.overshootDetected = false end
   end
-  st.prevErrX = errX; st.prevErrY = errY
-  if st.overshootDetected then return C.OVERSHOOT_BRAKE end
-  return 1.0
+  st.prevErrX, st.prevErrY = errX, errY
+  return st.overshootDetected and C.OVERSHOOT_BRAKE or 1.0
+end
+
+local function updateQuiet(dt)
+  if not C.SETTLE_QUIET_ENABLE then st.quiet, st.quietT = 0, 0 return end
+  local eM = vlen(st.lastErrX or 0, st.lastErrY or 0)
+  local ok = eM <= C.SETTLE_QUIET_ERR and (st.enemySpeedSmooth or 0) <= C.SETTLE_QUIET_VEL
+             and st.userMoveInf < 0.10 and st.evState == "in"
+             and not st.targetAirborne and st.lockAge > C.AIM_START_LOCK_T
+             and not st.imp:active()
+  if ok then st.quietT = st.quietT + dt else st.quietT = 0 end
+  local want = (st.quietT >= C.SETTLE_QUIET_HOLD) and 1 or 0
+  st.quiet = expDecay(st.quiet, want, want > st.quiet and C.SETTLE_QUIET_TAU_IN or C.SETTLE_QUIET_TAU_OUT, dt)
+  if st.quiet < 0.002 then st.quiet = 0 end
+end
+
+local function updateSlowReact(dt)
+  if not C.SLOW_REACT_ENABLE then st.slowReactT = 0 return end
+  if st.slowReactT > 0 then st.slowReactT = st.slowReactT - dt end
+  local sp = st.enemySpeedSmooth or 0
+  local started = (st.prevTargetSpeed or 0) < C.SLOW_REACT_VEL_MIN and sp >= C.SLOW_REACT_VEL_MIN
+  local eM = vlen(st.lastErrX or 0, st.lastErrY or 0)
+  local leftQ = st.quiet > 0.5 and eM > C.SETTLE_QUIET_ERR*C.SLOW_REACT_ERR_MULT
+  if (started or leftQ) and sp <= C.SLOW_REACT_VEL_MAX and st.slowReactT <= 0 then
+    st.slowReactT = rRange(C.SLOW_REACT_DELAY_MIN, C.SLOW_REACT_DELAY_MAX)
+  end
+  st.prevTargetSpeed = sp
 end
 
 local function computeAim(char, dt)
@@ -2240,11 +2258,7 @@ local function computeAim(char, dt)
   local hum = char:FindFirstChildOfClass("Humanoid")
   st.targetAirborne = (hum and hum.FloorMaterial == Enum.Material.Air) or false
   st.airTShift = expDecay(st.airTShift, st.targetAirborne and C.AIR_AIM_T_SHIFT or 0, 0.12, dt)
-
-  updateTargetState(dt)
-  updateEnemySpeed(dt)
-  updateAimBias(dt)
-
+  updateTargetState(dt); updateEnemySpeed(dt); updateAimBias(dt)
   local base = computeAimWorld(char, dt)
   if not base then
     if st.lastKnownAimWorld and st.targetOutOfFov then
@@ -2254,7 +2268,7 @@ local function computeAim(char, dt)
     return nil
   end
   updatePred(dt)
-
+  base = updateJumpFreeze(root, base, dt)
   local vis, altPos = Vis.modelVisible(char, base, true)
   if not vis then
     st.hiddenT = st.hiddenT + dt
@@ -2268,19 +2282,17 @@ local function computeAim(char, dt)
     end
   else
     st.hiddenT = 0
-    if altPos and altPos ~= base then base = altPos end
+    if altPos and altPos ~= base and not st.jumpFrozen then base = altPos end
   end
   st.aimVisible = vis
-
   local lead, leadMag = computeLead(dt, root.Position)
-  local la = 1 - math.exp(-dt / C.LEAD_SMOOTH_TAU)
-  st.leadV = st.leadV + (lead - st.leadV) * la
+  st.leadV = st.leadV + (lead - st.leadV)*(1 - math.exp(-dt/C.LEAD_SMOOTH_TAU))
   lead = st.leadV
-  leadMag = math.sqrt(lead.X * lead.X + lead.Z * lead.Z)
+  leadMag = math.sqrt(lead.X*lead.X + lead.Z*lead.Z)
   local worldT = base + lead
   if leadMag > 0.3 and C.WALLCHECK then
     if not Vis.point(char, "lead", worldT, true) then
-      worldT = base + lead * 0.5
+      worldT = base + lead*0.5
       if not Vis.point(char, "lead2", worldT, true) then worldT = base end
     end
   end
@@ -2290,18 +2302,19 @@ local function computeAim(char, dt)
   if st.ambPos and st.ambW > 0.01 then
     world = worldT:Lerp(Vector3.new(st.ambPos.X, base.Y, st.ambPos.Z), st.ambW)
   end
-
-  if C.AIM_BIAS_ENABLE and st.userHold <= 0 then
-    local bs = aimBiasScale()
-    world = world + camera.CFrame.RightVector * (st.aimBiasX * bs)
-                  + camera.CFrame.UpVector    * (st.aimBiasY * bs)
+  if C.AIM_BIAS_ENABLE and st.userHold <= 0 and st.lockAge >= C.AIM_START_LOCK_T then
+    local bs = aimBiasScale() * (1 - st.quiet)
+    world = world + camera.CFrame.RightVector*(st.aimBiasX*bs)
+                  + camera.CFrame.UpVector*(st.aimBiasY*bs)
   end
-
+  if st.jumpFrozen and st.floorY then
+    world = Vector3.new(world.X, math.min(st.floorY + (world.Y - base.Y), st.floorY), world.Z)
+  end
   local sp = camera:WorldToViewportPoint(world)
   if sp.Z <= 0 then
     if st.targetOutOfFov and st.lastKnownAimWorld then
-      local lsp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
-      if lsp.Z > 0 then return st.lastKnownAimScreenX, st.lastKnownAimScreenY end
+      local l = camera:WorldToViewportPoint(st.lastKnownAimWorld)
+      if l.Z > 0 then return st.lastKnownAimScreenX, st.lastKnownAimScreenY end
     end
     return nil
   end
@@ -2309,97 +2322,63 @@ local function computeAim(char, dt)
   if bsp.Z > 0 then
     local ox, oy = sp.X - bsp.X, sp.Y - bsp.Y
     local om = vlen(ox, oy)
-    local pxPerStud = camera.ViewportSize.Y / (2 * math.max(st.targetWorldD or 50, 1) * math.tan(math.rad(camera.FieldOfView) * 0.5))
-    local cap = math.max(C.PRED_SCREEN_MIN, math.min(C.PRED_SCREEN_BODY * 2 * pxPerStud, C.PRED_SCREEN_BODY_MAX))
-    if st.ambW > 0.01 then cap = cap * 6 end
+    local pps = camera.ViewportSize.Y / (2*math.max(st.targetWorldD or 50,1)*math.tan(math.rad(camera.FieldOfView)*0.5))
+    local cap = math.max(C.PRED_SCREEN_MIN, math.min(C.PRED_SCREEN_BODY*2*pps, C.PRED_SCREEN_BODY_MAX))
+    if st.ambW > 0.01 then cap = cap*6 end
     if om > cap then
-      local s = cap / om
-      sp = Vector3.new(bsp.X + ox * s, bsp.Y + oy * s, sp.Z)
+      local s = cap/om
+      sp = Vector3.new(bsp.X + ox*s, bsp.Y + oy*s, sp.Z)
     end
   end
   st.aimWorld = world
   st.lastKnownAimWorld = world
-  st.lastKnownAimScreenX = sp.X
-  st.lastKnownAimScreenY = sp.Y
+  st.lastKnownAimScreenX, st.lastKnownAimScreenY = sp.X, sp.Y
   st.hidden = false
   st.looseT = st.looseT + dt
   local loose = 0
-  if st.targetWorldD > 1 then
-    local pxs = camera.ViewportSize.Y / (2 * st.targetWorldD * math.tan(math.rad(camera.FieldOfView) * 0.5))
-    loose = C.LOOSE_FRAC * clamp(2 * pxs, 3, 80)
+  if st.targetWorldD > 1 and st.lockAge >= C.AIM_START_LOCK_T then
+    local pps = camera.ViewportSize.Y / (2*st.targetWorldD*math.tan(math.rad(camera.FieldOfView)*0.5))
+    loose = C.LOOSE_FRAC * clamp(2*pps, 3, 80) * (1 - st.quiet)
   end
-  local lx = fbm1(st.looseT * C.LOOSE_FREQ, 720, 2) * loose
-  local ly = fbm1(st.looseT * C.LOOSE_FREQ * 0.83, 721, 2) * loose * 0.7
+  local lx = fbm1(st.looseT*C.LOOSE_FREQ, 720, 2)*loose
+  local ly = fbm1(st.looseT*C.LOOSE_FREQ*0.83, 721, 2)*loose*0.7
   st.aimScreenX, st.aimScreenY, st.aimInit = sp.X + lx, sp.Y + ly, true
   return st.aimScreenX, st.aimScreenY
 end
 
-local function newImpulse(dx, dy, tx, ty, arc)
-  local dm = vlen(dx, dy)
-  local px, py = 0, 0
-  if dm > 0.5 then px, py = -dy / dm, dx / dm end
-  return { dx = dx, dy = dy, tx = math.max(tx, 0.04), ty = math.max(ty, 0.04), age = 0,
-           ppx = 0, ppy = 0, parc = 0, perpX = px, perpY = py, arc = arc, done = false }
-end
-
-local function stepImpulse(im, dt)
-  im.age = im.age + dt
-  local sx = clamp(im.age / im.tx, 0, 1)
-  local sy = clamp(im.age / im.ty, 0, 1)
-  local nx = 10 * sx ^ 3 - 15 * sx ^ 4 + 6 * sx ^ 5
-  local ny = 10 * sy ^ 3 - 15 * sy ^ 4 + 6 * sy ^ 5
-  local ix = im.dx * (nx - im.ppx)
-  local iy = im.dy * (ny - im.ppy)
-  im.ppx, im.ppy = nx, ny
-  local tm = math.max(im.tx, im.ty)
-  local sn = math.sin(math.pi * clamp(im.age / tm, 0, 1))
-  local lat = im.arc * (sn - im.parc)
-  im.parc = sn
-  ix = ix + im.perpX * lat
-  iy = iy + im.perpY * lat
-  if im.age >= tm then im.done = true end
-  return ix, iy
-end
-
 local function updateNudge(dt, latX, latZ, vffx, vffy, busy)
   st.nudgeCd = math.max(st.nudgeCd - dt, 0)
-  local sp = math.sqrt(latX * latX + latZ * latZ)
+  local sp = math.sqrt(latX*latX + latZ*latZ)
   if sp > C.NUDGE_MIN_SPEED then
-    local dx, dz = latX / sp, latZ / sp
+    local dx, dz = latX/sp, latZ/sp
     if not st.stableInit then st.stableDirX, st.stableDirZ, st.stableInit = dx, dz, true end
-    local dot = dx * st.stableDirX + dz * st.stableDirZ
-    if dot < C.NUDGE_DOT and st.nudgeCd <= 0 and not st.nudgePending and not st.nudge then
+    local dot = dx*st.stableDirX + dz*st.stableDirZ
+    if dot < C.NUDGE_DOT and st.nudgeCd <= 0 and not st.nudgePending then
       st.nudgePending = true
-      st.nudgeDelay = rRange(C.NUDGE_DELAY_MIN, C.NUDGE_DELAY_MAX) * lerp(1.3, 0.7, smoothstep(C.RT_V0, C.RT_V1, sp))
+      st.nudgeDelay = rRange(C.NUDGE_DELAY_MIN, C.NUDGE_DELAY_MAX)*lerp(1.3,0.7,smoothstep(C.RT_V0,C.RT_V1,sp))
       st.stableDirX, st.stableDirZ = dx, dz
       st.nudgeCd = C.NUDGE_COOLDOWN
     else
-      local a = 1 - math.exp(-dt / 0.5)
-      local nx = st.stableDirX + (dx - st.stableDirX) * a
-      local nz = st.stableDirZ + (dz - st.stableDirZ) * a
-      local nm = math.sqrt(nx * nx + nz * nz)
-      if nm > 0.001 then st.stableDirX, st.stableDirZ = nx / nm, nz / nm end
+      local a = 1 - math.exp(-dt/0.5)
+      local nx = st.stableDirX + (dx - st.stableDirX)*a
+      local nz = st.stableDirZ + (dz - st.stableDirZ)*a
+      local nm = math.sqrt(nx*nx + nz*nz)
+      if nm > 0.001 then st.stableDirX, st.stableDirZ = nx/nm, nz/nm end
     end
   end
   if st.nudgePending then
     st.nudgeDelay = st.nudgeDelay - dt
-    if busy then
-      st.nudgePending = false
+    if busy then st.nudgePending = false
     elseif st.nudgeDelay <= 0 then
       local vm = vlen(vffx, vffy)
-      if vm > 5 and flickLandOk() then
-        local D = clamp(vm * C.NUDGE_T, C.NUDGE_MIN_PX, C.NUDGE_MAX_PX)
-        st.nudge = newImpulse(vffx / vm * D, vffy / vm * D, C.NUDGE_DUR, C.NUDGE_DUR, 0)
+      if vm > 5 and flickLandOk() and st.quiet < 0.5 and not st.imp:active() then
+        local D = clamp(vm*C.NUDGE_T, C.NUDGE_MIN_PX, C.NUDGE_MAX_PX)
+        st.imp:fire(vffx/vm*D, vffy/vm*D, impDur(C.NUDGE_DUR,1,C.IMP_MIN_FRAMES,dt,0.075),
+          {a=0.26, dp=1.7, arc=0, homing=0.12})
       end
       st.nudgePending = false
     end
   end
-  if st.nudge then
-    local ix, iy = stepImpulse(st.nudge, dt)
-    if st.nudge.done then st.nudge = nil end
-    return ix, iy
-  end
-  return 0, 0
 end
 
 local function jumpWallOk()
@@ -2409,551 +2388,437 @@ local function jumpWallOk()
   return Vis.line(Vis.camPos, st.aimWorld, st.targetChar)
 end
 
-local function startJump(errX, errY, vffx, vffy, axisX, axisY)
+local function fireBigImpulse(errX, errY, vffx, vffy, spd, dt)
   local pmx, pmy = pendingMouse()
-  local lx = errX - pmx * st.sensX
-  local ly = errY - pmy * st.sensY
+  local lx, ly = errX - pmx*st.sensX, errY - pmy*st.sensY
   local lm = vlen(lx, ly)
   if lm < 3 then return false end
-  local T = clamp(C.JUMP_BASE + C.JUMP_PER_PX * lm, C.JUMP_MIN, C.JUMP_MAX) * rRange(0.92, 1.12)
-  local mxs, mys = st.userMomX * st.sensX, st.userMomY * st.sensY
-  local mm = vlen(mxs, mys)
-  if mm > 30 then
-    local al = (mxs * lx + mys * ly) / (mm * lm)
-    T = T * (1 - 0.25 * smoothstep(0.2, 0.8, al))
-  end
-  local dx = (lx + vffx * C.JUMP_LEAD * T) * C.JUMP_LAND
-  local dy = (ly + vffy * C.JUMP_LEAD * T) * C.JUMP_LAND * C.JUMP_Y_SCALE
-  local arc = vlen(dx, dy) * C.JUMP_ARC * (st.arcBias >= 0 and 1 or -1) * rRange(0.5, 1.0)
-  st.jump = newImpulse(dx, dy, T / axisX, T * rRange(1.0, C.JUMP_Y_SLOW) / axisY, arc)
-  return true
+  local dur = impDur(rRange(C.IMP_BIG_DUR_MIN, C.IMP_BIG_DUR_MAX), spd, C.IMP_BIG_MIN_FRAMES, dt, C.IMP_DUR_FLOOR)
+  local frac = C.IMP_BIG_FRAC * rRange(0.94, 1.06)
+  local dx = (lx + vffx*0.12*dur)*frac
+  local dy = ((ly + vffy*0.12*dur)*frac)*C.IMP_VERT_FRAC
+  if st.jumpFrozen and dy < 0 then dy = dy*C.JUMP_FREEZE_UP_KILL end
+  return st.imp:fire(dx, dy, dur, {
+    a = rRange(C.IMP_BIG_ATTACK_MIN, C.IMP_BIG_ATTACK_MAX),
+    dp = rRange(C.IMP_BIG_DECAY_MIN, C.IMP_BIG_DECAY_MAX),
+    arc = C.IMP_BIG_ARC_FRAC, homing = C.IMP_BIG_HOMING,
+  })
 end
 
 local function distanceScale()
   local d = st.targetWorldD or 999
   if d <= C.DIST_NEAR then return C.DIST_SPEED_MULT_NEAR end
   if d >= C.DIST_FAR then return C.DIST_SPEED_MULT_FAR end
-  local t = (d - C.DIST_NEAR) / (C.DIST_FAR - C.DIST_NEAR)
-  t = t * t * (3 - 2 * t)
-  return lerp(C.DIST_SPEED_MULT_NEAR, C.DIST_SPEED_MULT_FAR, t)
+  local t = (d - C.DIST_NEAR)/(C.DIST_FAR - C.DIST_NEAR)
+  return lerp(C.DIST_SPEED_MULT_NEAR, C.DIST_SPEED_MULT_FAR, t*t*(3-2*t))
 end
 
 local function enemySpeedMult()
-  local speed = st.enemySpeedSmooth or 0
-  if speed < C.ENEMY_SPEED_THRESHOLD then return C.ENEMY_SPEED_MULT_MIN end
-  local t = clamp((speed - C.ENEMY_SPEED_THRESHOLD) / 20.0, 0, 1)
+  local sp = st.enemySpeedSmooth or 0
+  if sp < C.ENEMY_SPEED_THRESHOLD then return C.ENEMY_SPEED_MULT_MIN end
+  local t = clamp((sp - C.ENEMY_SPEED_THRESHOLD)/20.0, 0, 1)
   return lerp(C.ENEMY_SPEED_MULT_MIN, C.ENEMY_SPEED_MULT_MAX, t)
 end
 
 local function computeBudget(eMag, startupMod)
   if not C.BUDGET_ENABLE then return math.huge end
-  local d = st.targetWorldD or 60
-  local distT = smoothstep(C.BUDGET_NEAR_DIST, C.BUDGET_FAR_DIST, d)
-  local frac = lerp(C.BUDGET_NEAR_FRAC, C.BUDGET_FAR_FRAC, distT)
-  frac = lerp(frac, C.BUDGET_FRAC, 0.5)
-  if eMag < C.BUDGET_SETTLE_PX then
-    local settleT = 1 - clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1)
-    frac = lerp(frac, C.BUDGET_SETTLE_FRAC, settleT)
+  local distT = smoothstep(C.BUDGET_NEAR_DIST, C.BUDGET_FAR_DIST, st.targetWorldD or 60)
+  local frac = lerp(lerp(C.BUDGET_NEAR_FRAC, C.BUDGET_FAR_FRAC, distT), C.BUDGET_FRAC, 0.5)
+  local floor = C.BUDGET_MIN_PX
+  if eMag < C.BUDGET_CLOSE_PX then
+    local t = 1 - clamp(eMag/C.BUDGET_CLOSE_PX, 0, 1)
+    frac = lerp(frac, C.BUDGET_CLOSE_FRAC, t)
+    floor = lerp(C.BUDGET_MIN_PX, C.BUDGET_CLOSE_FLOOR, t)
   end
-  local budget = eMag * frac * C.BUDGET_HEADROOM + C.BUDGET_MIN_PX
-  budget = budget * lerp(0.35, 1.0, startupMod)
-  st.lastBudget = budget
-  return budget
+  local b = (eMag*frac*C.BUDGET_HEADROOM + floor) * lerp(0.55, 1.0, startupMod)
+  st.lastBudget = b
+  return b
 end
 
-local function shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
+local function shapeMovement(fx, fy, eMag, dt, startupMod, friendMod)
+  if st.imp:active() then return fx, fy end
   local m = vlen(fx, fy)
-  if m < 0.0005 then return 0, 0 end
-
-  if C.SHAPE_ENABLE then
-    local pxAmt = lerp(C.STYLE_PX_NEAR, C.STYLE_PX_FAR,
-                        clamp(m / math.max(C.STYLE_VEC_SOFT_PX, 1), 0, 1))
+  if m < 0.0005 then return fx, fy end
+  local q = st.quiet or 0
+  local locked = st.lockAge < C.AIM_START_LOCK_T
+  if C.SHAPE_ENABLE and not locked and q < 0.98 then
+    local px = lerp(C.STYLE_PX_NEAR, C.STYLE_PX_FAR, clamp(m/math.max(C.STYLE_VEC_SOFT_PX,1),0,1))
     if eMag < C.BUDGET_SETTLE_PX then
-      pxAmt = pxAmt * lerp(C.STYLE_SETTLE_MULT, 1.0, clamp(eMag / C.BUDGET_SETTLE_PX, 0, 1))
+      px = px * lerp(C.STYLE_SETTLE_MULT, 1.0, clamp(eMag/C.BUDGET_SETTLE_PX,0,1))
     end
-    local sp = st.enemySpeedSmooth or 0
-    pxAmt = pxAmt * lerp(1.0, C.STYLE_MOVE_REDUCE, smoothstep(10, 28, sp))
-    pxAmt = pxAmt * startupMod
-    local ox, oy = st.style:step(dt, fx, fy, pxAmt)
-    fx = fx + ox
-    fy = fy + oy
+    px = px * lerp(1.0, C.STYLE_MOVE_REDUCE, smoothstep(10,28,st.enemySpeedSmooth or 0))
+    px = px * startupMod * (1-q)
+    if px > 0.0005 then
+      local ox, oy = st.style:step(dt, fx, fy, px)
+      fx, fy = fx+ox, fy+oy
+    end
   end
-
-  local d2 = st.targetWorldD or 60
-  local nearT = 1 - smoothstep(20, 160, d2)
-  local sp2 = st.enemySpeedSmooth or 0
-  local trAmp = C.TREMOR_AMP_PX * lerp(C.TREMOR_FAR_MULT, C.TREMOR_NEAR_MULT, nearT)
-                * lerp(1.0, C.TREMOR_MOVE_REDUCE, smoothstep(10, 28, sp2))
-                * startupMod * friendMod
-  fx = fx + st.tremorX:step(0) * trAmp
-  fy = fy + st.tremorY:step(0) * trAmp * 0.85
-
-  local fm = vlen(fx, fy)
-  if fm > budget and fm > 0.0005 then
-    local s = budget / fm
-    fx, fy = fx * s, fy * s
+  if not locked and q < 0.98 then
+    local nearT = 1 - smoothstep(20, 160, st.targetWorldD or 60)
+    local dA = C.DRIFT_AMP_PX * lerp(C.DRIFT_FAR_MULT, C.DRIFT_NEAR_MULT, nearT)
+               * lerp(1.0, C.DRIFT_MOVE_REDUCE, smoothstep(10,28,st.enemySpeedSmooth or 0))
+               * startupMod * friendMod * (1-q)
+    if dA > 0.0005 then
+      fx = fx + st.driftX:step(dt)*dA
+      fy = fy + st.driftY:step(dt)*dA*0.85
+    end
   end
   return fx, fy
-end
-
-local function updateFlickAndMicro(errX, errY, dt, startupMod, budgetLeft)
-  local eMag = vlen(errX, errY)
-  local sm = startupMod or 1
-  local room = budgetLeft or math.huge
-  st.flickTypeT = st.flickTypeT - dt
-  if st.flickTypeT <= 0 then
-    st.flickType = RNG:NextInteger(1, 3)
-    st.flickTypeT = C.FLICK_TYPE_SWITCH_T * rRange(0.7, 1.4)
-  end
-  local gainMul, decayMul
-  if st.flickType == 1 then gainMul = 1.12; decayMul = 0.92
-  elseif st.flickType == 2 then gainMul = 0.90; decayMul = 1.04
-  else gainMul = 1.00; decayMul = 0.98 end
-
-  if C.FLICK_ENABLE and eMag > C.FLICK_THRESHOLD and room > 0.1 then
-    local flickStrength = smoothstep(C.FLICK_THRESHOLD, C.FLICK_THRESHOLD * 2.5, eMag)
-    local maxFlick = math.min(eMag * C.FLICK_MAX_RATIO * sm, room * 0.65)
-    local variationX = (rnd() - 0.5) * C.FLICK_VARIATION
-    local variationY = (rnd() - 0.5) * C.FLICK_VARIATION
-    local baseX = errX * C.FLICK_GAIN * gainMul * flickStrength * (1 + variationX) * sm
-    local baseY = errY * C.FLICK_GAIN * gainMul * flickStrength * (1 + variationY) * sm
-    local tX = clamp(baseX, -maxFlick, maxFlick)
-    local tY = clamp(baseY, -maxFlick, maxFlick)
-    local decay = clamp(C.FLICK_DECAY * decayMul, 0.48, 0.86)
-    st.flickVX = st.flickVX * decay + tX * (1 - decay)
-    st.flickVY = st.flickVY * decay + tY * (1 - decay)
-  else
-    st.flickVX = st.flickVX * 0.76
-    st.flickVY = st.flickVY * 0.76
-  end
-
-  if C.MICRO_CORRECT_ENABLE and eMag >= C.MICRO_CORRECT_MIN and eMag <= C.MICRO_CORRECT_MAX then
-    local microStrength = 1 - smoothstep(C.MICRO_CORRECT_MIN, C.MICRO_CORRECT_MAX, eMag)
-    st.microVX = expDecay(st.microVX, errX * C.MICRO_CORRECT_GAIN * microStrength * sm, C.MICRO_CORRECT_TAU, dt)
-    st.microVY = expDecay(st.microVY, errY * C.MICRO_CORRECT_GAIN * microStrength * sm, C.MICRO_CORRECT_TAU, dt)
-  else
-    st.microVX = expDecay(st.microVX, 0, C.MICRO_CORRECT_TAU * 2, dt)
-    st.microVY = expDecay(st.microVY, 0, C.MICRO_CORRECT_TAU * 2, dt)
-  end
-  return st.flickVX + st.microVX, st.flickVY + st.microVY
-end
-
-local function stepHumanModules(dt, eMag, startupMod)
-  st.humanT2 = st.humanT2 + dt
-  st.tremorX:step(dt); st.tremorY:step(dt)
-  st.asym:step(dt)
-  local targetProg = 1 - clamp(eMag / 55, 0, 1)
-  st.approachProgress = expDecay(st.approachProgress, targetProg, 0.10, dt)
 end
 
 local function solve(cursor, aimX, aimY, dt)
   local errX, errY = aimX - cursor.X, aimY - cursor.Y
   st.lastErrX, st.lastErrY = errX, errY
   local eMag = vlen(errX, errY)
-  local tanH = math.tan(math.rad(camera.FieldOfView) * 0.5)
+  local tanH = math.tan(math.rad(camera.FieldOfView)*0.5)
   local dist = math.max(st.targetWorldD, 1)
-  local pxPerStud = camera.ViewportSize.Y / (2 * dist * tanH)
-  local halfW = clamp(C.ZONE_W * pxPerStud, C.ZONE_MIN_PX, C.ZONE_MAX_W)
-  local halfH = clamp(C.ZONE_H * pxPerStud, C.ZONE_MIN_PX * 1.5, C.ZONE_MAX_H)
-  local zoneN = math.sqrt((errX / halfW) ^ 2 + (errY / halfH) ^ 2)
+  local pps = camera.ViewportSize.Y/(2*dist*tanH)
+  local halfW = clamp(C.ZONE_W*pps, C.ZONE_MIN_PX, C.ZONE_MAX_W)
+  local halfH = clamp(C.ZONE_H*pps, C.ZONE_MIN_PX*1.5, C.ZONE_MAX_H)
+  local zoneN = math.sqrt((errX/halfW)^2 + (errY/halfH)^2)
   st.zoneN = zoneN
-  local tv = st.lastTargetVel
-  local moving = tv > C.REST_VEL * 1.5
-
+  local moving = st.lastTargetVel > C.REST_VEL*1.5
   local startupMod = st.startupMod
+  local locked = st.lockAge < C.AIM_START_LOCK_T
   local budget = computeBudget(eMag, startupMod)
+  local dtc = math.max(dt, 0.004)
 
-  local reEngageMul, reIX, reIY = 1, 0, 0
-  if C.REENTRY_ENABLE then
-    reEngageMul, reIX, reIY = st.reentry:step(dt, errX, errY, eMag, budget)
+  local stillBoost = ((st.enemySpeedSmooth or 0) < C.STILL_VEL_FOR_BOOST) and C.STILL_SPEED_BOOST or 1
+  local spd = st.speedRoll * stillBoost
+
+  local cancelImp = (st.mouseSpeedSmooth or 0) > C.IMP_CANCEL_SPEED
+                    or st.userMoveInf > 0.45 or st.userRelease
+  local impX, impY = st.imp:step(dt, errX, errY, cancelImp)
+  if cancelImp then st.reentry:softCancel() end
+
+  st.impCooldown = math.max(0, st.impCooldown - dt)
+  st.microImpCd  = math.max(0, st.microImpCd - dt)
+  st.bigImpCd    = math.max(0, st.bigImpCd - dt)
+
+  local reMul, reIX, reIY = 1, 0, 0
+  if C.REENTRY_ENABLE and not locked then
+    reMul, reIX, reIY = st.reentry:step(dt, errX, errY, eMag, budget)
   end
   local reBusy = C.REENTRY_ENABLE and st.reentry:busy()
-
-  -- [v11.0.4] si el re-entry va a empujar contra una pared real, se recorta
   if (reIX ~= 0 or reIY ~= 0) and not flickLandOk() then
-    reIX = reIX * C.FLICK_GUARD_REENTRY
-    reIY = reIY * C.FLICK_GUARD_REENTRY
+    reIX, reIY = reIX*C.FLICK_GUARD_REENTRY, reIY*C.FLICK_GUARD_REENTRY
   end
 
   updateAssist(dt)
-  local engage = st.assistK * (1 - st.userMoveInf) * startupMod * reEngageMul
-
+  local engage = st.assistK*(1-st.userMoveInf)*startupMod*reMul
+  local slowK = (st.slowReactT > 0) and C.SLOW_REACT_SCALE or 1
   local busy = st.userMoveInf > 0.35 or engage < 0.05
-  local fovBusy = st.fovG > 0.25
   st.humanT = st.humanT + dt
-  st.wobbleT = st.wobbleT + dt
 
-  local stateChangeMod = 1.0
+  local scMod = 1.0
   if st.stateChangeDelay > 0 then
-    stateChangeMod = smoothstep(0, C.STATE_CHANGE_DELAY, st.stateChangeDelay)
+    scMod = lerp(0.75, 1.0, 1 - smoothstep(0, C.STATE_CHANGE_DELAY, st.stateChangeDelay))
+  end
+  local friendMod = (st.targetChar and isAimFriend(st.targetChar)) and C.FRIEND_SPEED_MULT or 1.0
+  local overMod = updateOvershoot(errX, errY, dt)
+
+  local hesit = 1
+  if C.HESIT_ENABLE and not reBusy and not st.imp:active() then
+    hesit = st.hesit:step(dt, eMag > C.HESIT_MIN_ERR)
   end
 
-  local friendMod = 1.0
-  if st.targetChar and isAimFriend(st.targetChar) then friendMod = C.FRIEND_SPEED_MULT end
-
-  local overshootMod = updateOvershootDetection(errX, errY, dt)
-
-  local hesitScale = 1
-  if C.HESIT_ENABLE and not reBusy then
-    hesitScale = st.hesit:step(dt, eMag > C.HESIT_MIN_ERR)
-  end
-
-  local restWant = (not busy) and tv < C.REST_VEL and zoneN < C.REST_ZONE and st.evState == "in" and st.ambW < 0.05
+  local restWant = (not busy) and st.lastTargetVel < C.REST_VEL and zoneN < C.REST_ZONE
+                   and st.evState == "in" and st.ambW < 0.05 and not st.imp:active()
   if restWant then st.restT = st.restT + dt else st.restT = 0 end
-  local restTarget = (st.restT > C.REST_DELAY) and 1 or 0
-  st.rest = expDecay(st.rest, restTarget, restTarget > st.rest and C.REST_IN_TAU or C.REST_OUT_TAU, dt)
-  local restK = 1 - st.rest
+  local restTgt = (st.restT > C.REST_DELAY) and 1 or 0
+  st.rest = expDecay(st.rest, restTgt, restTgt > st.rest and C.REST_IN_TAU or C.REST_OUT_TAU, dt)
 
-  local axisMulX = 1 + fbm1(st.humanT * 0.35, 700, 2) * 0.20
-  local axisMulY = 1 + fbm1(st.humanT * 0.41, 701, 2) * 0.20
+  local axX = 1 + fbm1(st.humanT*0.35, 700, 2)*0.12
+  local axY = 1 + fbm1(st.humanT*0.41, 701, 2)*0.12
   if C.ASYM_ENABLE and C.ASYM_APPLY_TAUS then
-    axisMulX = axisMulX * st.asym.xGain
-    axisMulY = axisMulY * st.asym.yGain
+    axX = axX*st.asym.xGain; axY = axY*st.asym.yGain
   end
 
-  local fadeS = math.max(C.FOV * 1.15, 2 * pxPerStud * C.FF_FADE_BODY)
-  local fadeE = math.max(C.FOV * 2.2, fadeS * 1.9)
-
-  local vffx, vffy = 0, 0
-  local ffLatX, ffLatZ = 0, 0
+  -- feedforward (el FOV solo entra acá, suave y amplio)
+  local vffx, vffy, ffLatX, ffLatZ = 0, 0, 0, 0
   if st.aimWorld and st.tpIgnore <= 0 and st.tpActive < 0.3 then
     local fvx, fvz = st.ffVx, st.ffVz
-    local ax2, az2 = fvx + st.kinAx * 0.03, fvz + st.kinAz * 0.03
-    if fvx * ax2 + fvz * az2 < 0 then fvx, fvz = 0, 0 else fvx, fvz = ax2, az2 end
+    local a2, z2 = fvx + st.kinAx*0.03, fvz + st.kinAz*0.03
+    if fvx*a2 + fvz*z2 < 0 then fvx, fvz = 0, 0 else fvx, fvz = a2, z2 end
     fvx, fvz = lateralizeVel(fvx, fvz)
     ffLatX, ffLatZ = fvx, fvz
     local p0 = camera:WorldToViewportPoint(st.aimWorld)
-    local p1 = camera:WorldToViewportPoint(st.aimWorld + Vector3.new(fvx, 0, fvz) * 0.05)
+    local p1 = camera:WorldToViewportPoint(st.aimWorld + Vector3.new(fvx,0,fvz)*0.05)
     if p0.Z > 0 and p1.Z > 0 then
-      local fade = 1 - smoothstep(fadeS, fadeE, eMag)
-      local ffs = C.FF_GAIN * C.FF_GAIN_SCALE * st.predConf * fade * (1 - st.ambW) * predCloseScale() ^ 0.3
-      vffx = (p1.X - p0.X) / 0.05 * ffs
-      vffy = (p1.Y - p0.Y) / 0.05 * ffs
+      local fade = 1 - smoothstep(C.FOV*C.FF_FADE_START, C.FOV*C.FF_FADE_END, eMag)
+      local ffs = C.FF_GAIN*C.FF_GAIN_SCALE*st.predConf*fade*(1-st.ambW)*predCloseScale()^0.3
+      vffx = (p1.X-p0.X)/0.05*ffs
+      vffy = (p1.Y-p0.Y)/0.05*ffs
     end
   end
   st.vffX, st.vffY = vffx, vffy
 
   local closeF = 1 - smoothstep(C.CLOSE_PULL_NEAR, C.CLOSE_PULL_FAR, dist)
-  local pullMin = moving and C.TRACK_PULL_MOVING or C.TRACK_PULL_MIN
-  pullMin = math.max(pullMin, C.CLOSE_PULL_MIN * closeF)
+  local pullMin = math.max(moving and C.TRACK_PULL_MOVING or C.TRACK_PULL_MIN, C.CLOSE_PULL_MIN*closeF)
   local trackPull = lerp(pullMin, 1.0, smoothstep(C.TRACK_DEAD_IN, C.TRACK_DEAD_OUT, zoneN))
-  local pgT = trackPull * (1 - st.rest)
+  -- rest ya NO mata la velocidad
+  local pgT = math.max(trackPull*(1 - st.rest*C.REST_GAIN_CUT), C.PG_FLOOR)
   local fgT = 1
-  local jx, jy = 0, 0
 
   if st.jumpBlockT > 0 then st.jumpBlockT = st.jumpBlockT - dt end
   if st.rest > 0.5 then st.wasRest = true end
   local startEvent = false
-  if st.wasRest and (not restWant) and (moving or zoneN > C.ZONE_BOOST) then
-    st.wasRest = false
-    startEvent = true
+  if st.wasRest and not restWant and (moving or zoneN > C.ZONE_BOOST) then
+    st.wasRest = false; startEvent = true
   end
-
-  if (busy or fovBusy) and st.evState ~= "jump" then st.evState = "in" end
-
-  -- [v11.0.4] no entrar en reacción si el flick caería tras una pared real
-  if startEvent and st.evState == "in" and not busy and not fovBusy and not reBusy
-     and flickLandOk() then
+  if busy and st.evState ~= "flick" then st.evState = "in" end
+  if startEvent and st.evState == "in" and not busy and not reBusy and not locked and flickLandOk() then
     st.evState = "wait"; st.evTimer = reactDelay(false)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
 
-  local canJump = startupMod > 0.80 and not reBusy
+  local canBig = startupMod > 0.85 and not reBusy and not locked
+                 and st.bigImpCd <= 0 and not st.imp:active()
 
-  if st.evState == "jump" and st.jump then
-    if st.userMoveInf > 0.5 or not canJump then
-      st.jump = nil; st.evState = "in"
-    else
-      jx, jy = stepImpulse(st.jump, dt)
-      pgT = trackPull * C.JUMP_PULL
-      if st.jump.done then
-        st.jump = nil
-        if zoneN < C.ZONE_OUT then
-          st.evState = "in"; st.evRetries = 0
-        else
-          st.evRetries = st.evRetries + 1
-          if st.evRetries > C.MAX_RETRIES then
-            st.evState = "in"; st.jumpBlockT = 0.14
-          else
-            st.evState = "wait"; st.evTimer = rRange(C.RT2_MIN, C.RT2_MAX)
-            st.waitPull = C.LOST_PULL; st.waitFF = 0.6
-          end
-        end
-      end
-    end
-  elseif st.evState == "wait" then
-    pgT = trackPull * st.waitPull
+  if st.evState == "wait" then
+    pgT = math.max(trackPull*st.waitPull, C.PG_FLOOR*0.8)
     fgT = st.waitFF
-    if busy or fovBusy then
-      st.evState = "in"
+    if busy then st.evState = "in"
     else
       st.evTimer = st.evTimer - dt
       if st.evTimer <= 0 then
-        if canJump and eMag > C.JUMP_MIN_PX and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 then
-          -- [v11.0.4] guard de pared real antes de comprometer el flick
+        if canBig and eMag > C.IMP_BIG_ERR_MIN and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 then
           if jumpWallOk() and flickLandOk() then
-            if startJump(errX, errY, vffx, vffy, axisMulX, axisMulY) then
-              st.evState = "jump"
+            if fireBigImpulse(errX, errY, vffx, vffy, spd, dt) then
+              st.evState = "flick"; st.bigImpCd = rRange(0.28, 0.55)
             else st.evState = "in" end
           else
             st.evState = "in"
             st.jumpBlockT = math.max(C.WALL_BLOCK_T, C.FLICK_GUARD_BLOCK_T)
           end
-        else
-          st.evState = "in"
-        end
+        else st.evState = "in" end
       end
     end
-  elseif st.evState == "in" and canJump and zoneN > C.ZONE_JUMP and eMag > C.JUMP_MIN_PX
-         and st.jumpBlockT <= 0 and not fovBusy and not busy and flickLandOk() then
+  elseif st.evState == "flick" then
+    pgT = math.max(trackPull*0.60, C.PG_FLOOR)
+    if not st.imp:active() or cancelImp then
+      st.evState = "in"
+      if zoneN > C.ZONE_OUT then
+        st.evRetries = st.evRetries + 1
+        if st.evRetries <= C.MAX_RETRIES then
+          st.evState = "wait"; st.evTimer = rRange(C.RT2_MIN, C.RT2_MAX)
+          st.waitPull = C.LOST_PULL; st.waitFF = 0.6
+        else st.evRetries = 0; st.jumpBlockT = 0.12 end
+      else st.evRetries = 0 end
+    end
+  elseif st.evState == "in" and canBig and zoneN > C.IMP_BIG_ZONE and eMag > C.IMP_BIG_ERR_MIN
+     and st.jumpBlockT <= 0 and not busy and flickLandOk() then
     st.evState = "wait"; st.evTimer = reactDelay(st.lockAge < 0.8)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
 
-  if busy then pgT, fgT = 0, 0 end
+  if busy then pgT, fgT = C.PG_FLOOR*0.5, 0 end
   st.pgS = expDecay(st.pgS, pgT, pgT > st.pgS and C.PG_ATTACK or C.PG_RELEASE, dt)
   st.fgS = expDecay(st.fgS, fgT, fgT > st.fgS and C.PG_ATTACK or C.PG_RELEASE, dt)
 
-  local rawE = eMag
-  st.errTrend = expDecay(st.errTrend, (rawE - st.prevRawE) / math.max(dt, 0.001), 0.12, dt)
-  st.prevRawE = rawE
+  st.errTrend = expDecay(st.errTrend, (eMag - st.prevRawE)/math.max(dt,0.001), 0.12, dt)
+  st.prevRawE = eMag
 
-  local pulseX, pulseY = 0, 0
-  if C.PULSE_ENABLE and startupMod > 0.85 and not reBusy then
-    if st.pulse then
-      pulseX, pulseY = stepImpulse(st.pulse, dt)
-      if st.pulse.done then st.pulse = nil end
-    else
-      st.pulseTimer = st.pulseTimer - dt
-      if st.pulseTimer <= 0 then
-        st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX)
-        if st.evState == "in" and st.rest < 0.3 and engage > 0.4 and st.userMoveInf < 0.05 and st.fovG < 0.25
-           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 5
-           and flickLandOk() then
-          local pmx, pmy = pendingMouse()
-          local lx, ly = errX - pmx * st.sensX, errY - pmy * st.sensY
-          local m = C.PULSE_GAIN * rRange(0.7, 1.3)
-          st.pulse = newImpulse(lx * m, ly * m * C.JUMP_Y_SCALE, C.PULSE_DUR, C.PULSE_DUR * 1.15, 0)
+  if C.IMP_ENABLE and not locked and not reBusy and not cancelImp
+     and st.quiet < 0.45 and st.userMoveInf < 0.30 and flickLandOk() and not st.imp:active() then
+    if eMag >= C.MICRO_IMP_ERR_MIN and eMag <= C.MICRO_IMP_ERR_MAX and C.MICRO_IMP_ENABLE then
+      if st.microImpCd <= 0 then
+        local dx, dy = errX*C.MICRO_IMP_FRAC, errY*C.MICRO_IMP_FRAC*C.IMP_VERT_FRAC
+        if st.jumpFrozen and dy < 0 then dy = dy*C.JUMP_FREEZE_UP_KILL end
+        local dur = impDur(rRange(C.MICRO_IMP_DUR_MIN,C.MICRO_IMP_DUR_MAX), spd, C.MICRO_IMP_MIN_FRAMES, dt, 0.050)
+        if st.imp:fire(dx, dy, dur, {a=C.MICRO_IMP_ATTACK, dp=C.MICRO_IMP_DECAY, arc=0, homing=C.MICRO_IMP_HOMING}) then
+          st.microImpCd = C.MICRO_IMP_COOLDOWN*rRange(0.85,1.25)
         end
       end
+    elseif eMag > C.IMP_ERR_MIN and st.impCooldown <= 0 then
+      if rnd() < C.IMP_CHANCE then
+        local t = smoothstep(C.IMP_ERR_MIN, C.IMP_ERR_FAR, eMag)
+        local frac = lerp(C.IMP_FRAC_MIN, C.IMP_FRAC_MAX, t)*rRange(0.94,1.08)
+        local dur = impDur(rRange(C.IMP_DUR_MIN,C.IMP_DUR_MAX), spd, C.IMP_MIN_FRAMES, dt, C.IMP_DUR_FLOOR)
+        local dx, dy = errX*frac, errY*frac*C.IMP_VERT_FRAC
+        if st.jumpFrozen and dy < 0 then dy = dy*C.JUMP_FREEZE_UP_KILL end
+        if st.imp:fire(dx, dy, dur, {
+          a=rRange(C.IMP_ATTACK_MIN,C.IMP_ATTACK_MAX),
+          dp=rRange(C.IMP_DECAY_MIN,C.IMP_DECAY_MAX),
+          arc=C.IMP_ARC_FRAC, homing=C.IMP_HOMING}) then
+          st.impCooldown = rRange(C.IMP_COOLDOWN_MIN, C.IMP_COOLDOWN_MAX)
+        end
+      else st.impCooldown = rRange(0.06, 0.14) end
     end
-  else
-    st.pulse = nil
   end
 
-  local nvx, nvy = 0, 0
-  if C.NUDGE_ENABLE and not busy and not reBusy then
-    nvx, nvy = updateNudge(dt, ffLatX, ffLatZ, vffx, vffy, busy)
+  if C.NUDGE_ENABLE and not busy and not reBusy and not locked then
+    updateNudge(dt, ffLatX, ffLatZ, vffx, vffy, busy)
   end
 
-  local sErrX, sErrY = errX, errY
-  if C.LEGACY_ARC_MULT > 0 then
-    local nx, ny = 0, 0
-    if eMag > 0.5 then nx, ny = errX / eMag, errY / eMag end
-    local arcN = fbm1(st.humanT * C.ARC_FREQ, 210, 2) * (1 - C.ARC_BIAS_W) + st.arcBias * C.ARC_BIAS_W
-    local arc = arcN * C.ARC_AMP * eMag * smoothstep(C.ARC_NEAR, C.ARC_FAR, eMag) * restK * C.LEGACY_ARC_MULT
-    sErrX, sErrY = errX - ny * arc, errY + nx * arc
-  end
+  st.switchRamp = math.min(1, st.switchRamp + dt/C.SWITCH_RAMP_T)
+  local switchK = lerp(C.SWITCH_K0, 1, smoothstep(0,1,st.switchRamp))
 
-  st.switchRamp = math.min(1, st.switchRamp + dt / C.SWITCH_RAMP_T)
-  local switchK = lerp(C.SWITCH_K0, 1, smoothstep(0, 1, st.switchRamp))
-
-  if st.evState == "in" and (not busy) and (not fovBusy) and zoneN > C.ZONE_BOOST and st.rest < 0.2 then
-    st.boost = math.min(st.boost + C.BOOST_RATE * dt, C.BOOST_MAX)
+  if st.evState == "in" and not busy and zoneN > C.ZONE_BOOST and st.rest < 0.2 then
+    st.boost = math.min(st.boost + C.BOOST_RATE*dt, C.BOOST_MAX)
   else
     st.boost = expDecay(st.boost, 0, C.BOOST_DECAY_TAU, dt)
   end
 
-  local adapt = 1 + C.ADAPT_K_AMT * smoothstep(0, C.ADAPT_V1, vlen(vffx, vffy))
-  local trendB = C.TREND_BOOST * smoothstep(C.TREND_V0, C.TREND_V1, st.errTrend) * (1 - st.fovG)
-  local closeB = C.CLOSE_BOOST_AMT * (1 - smoothstep(C.CLOSE_BOOST_NEAR, C.CLOSE_BOOST_FAR, dist))
-  local assistMul = 1 + C.ASSIST_MOVE_GAIN * ((st.assistT > 0) and 1 or 0)
-  local distMul = distanceScale()
-  local enemyMul = enemySpeedMult()
+  local adapt = 1 + C.ADAPT_K_AMT*smoothstep(0, C.ADAPT_V1, vlen(vffx,vffy))
+  local trendB = C.TREND_BOOST*smoothstep(C.TREND_V0, C.TREND_V1, st.errTrend)
+  local closeB = C.CLOSE_BOOST_AMT*(1 - smoothstep(C.CLOSE_BOOST_NEAR, C.CLOSE_BOOST_FAR, dist))
+  local assistMul = 1 + C.ASSIST_MOVE_GAIN*((st.assistT > 0) and 1 or 0)
+  local distMul, enemyMul = distanceScale(), enemySpeedMult()
 
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * stateChangeMod * enemyMul * friendMod * overshootMod
-  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * enemyMul * friendMod * startupMod
+  local gain = st.pgS*adapt*(1 + st.boost*0.4 + trendB*0.3 + closeB*0.25)
+               *assistMul*switchK*engage*distMul*scMod*enemyMul*friendMod*overMod*slowK
+  gain = clamp(gain, 0, C.SPRING_GAIN_CLAMP)
 
-  local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
-  local kyMul = lerp(1, C.FOV_Y_SCALE, st.fovG)
-  local upMul = 1
-  if errY < 0 then
-    upMul = lerp(C.LOCK_Y_UP_MIN, 1, smoothstep(0.1, C.LOCK_Y_UP_T, st.lockAge))
-    if st.targetAirborne and st.predVy > 4 then upMul = upMul * C.AIR_UP_Y_SCALE end
+  local wRaw = (1/math.max(C.SPRING_TAU*st.tauRoll, 0.010))*math.sqrt(math.max(gain,0.04))*spd
+  local wBase = clamp(wRaw, C.SPRING_W_MIN, C.SPRING_W_MAX)
+  local zeta = lerp(C.SPRING_ZETA, C.SPRING_ZETA_CLOSE, 1 - smoothstep(C.SPRING_CLOSE_NEAR, C.SPRING_CLOSE_FAR, eMag))
+
+  -- [v11.4.0] SIN multiplicadores de FOV
+  local kxMul, kyMul = 1, 1
+  if C.FOV_AFFECTS_SPEED then kxMul, kyMul = 1, 1 end
+
+  local startVert = 1
+  if st.lockAge < C.AIM_START_VERT_T then
+    local t = clamp(st.lockAge/C.AIM_START_VERT_T, 0, 1)
+    startVert = lerp(C.AIM_START_VERT_MIN, 1.0, t*t*(3-2*t))
   end
-  local yAsync = lerp(C.Y_ASYNC_MIN, 1, 1 - smoothstep(0.3, 1.2, math.abs(errX) / halfW))
-  local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync
+  local upMul = C.UP_GAIN_BASE
+  if errY < 0 then
+    upMul = upMul*lerp(C.LOCK_Y_UP_MIN, 1, smoothstep(0.1, C.LOCK_Y_UP_T, st.lockAge))*startVert
+    if st.targetAirborne and st.predVy > 4 then upMul = upMul*C.AIR_UP_Y_SCALE end
+    if st.jumpFrozen then upMul = upMul*C.JUMP_FREEZE_UP_KILL end
+  end
+  local yAsync = lerp(C.Y_ASYNC_MIN, 1, 1 - smoothstep(0.3, 1.2, math.abs(errX)/halfW))
+  local yMul = kyMul*upMul*C.Y_GAIN*(errY > 0 and C.DOWN_GAIN or 1)*yAsync
 
   if st.userHold > 0 then
-    local relief = lerp(C.USER_FORCE_MULT, 1.0, 1 - clamp(st.userHold / C.USER_HOLD_TIME, 0, 1))
-    yMul = yMul * relief
-    kxMul = kxMul * relief
+    local relief = lerp(C.USER_FORCE_MULT, 1.0, 1 - clamp(st.userHold/C.USER_HOLD_TIME,0,1))
+    yMul = yMul*relief; kxMul = kxMul*relief
   end
 
-  local kx = math.min(kScale * axisMulX * kxMul, kMax)
-  local ky = math.min(kScale * axisMulY * yMul, kMax)
-
-  local weight = 1 - smoothstep(0.6, 2.0, zoneN)
-  local vtauBase = lerp(C.VTAU_FAR, C.VTAU_NEAR, weight)
-  local vtauX, vtauY = vtauBase, vtauBase
+  local wx = clamp(wBase*axX*kxMul, 6.0, C.SPRING_W_MAX)
+  local wy = clamp(wBase*axY*yMul, 6.0, C.SPRING_W_MAX)
   if C.ASYM_ENABLE and C.ASYM_APPLY_TAUS then
-    vtauX = vtauBase * st.asym.xTauMul
-    vtauY = vtauBase * st.asym.yTauMul
+    wx = clamp(wx/math.max(st.asym.xTauMul,0.5), 6.0, C.SPRING_W_MAX)
+    wy = clamp(wy/math.max(st.asym.yTauMul,0.5), 6.0, C.SPRING_W_MAX)
   end
 
   local pmx, pmy = pendingMouse()
-  local lagC = C.TRACK_LAG_COMP * vtauBase
-  local ffG = st.fgS * engage
-  local exEff = sErrX - pmx * st.sensX * C.PRED_COMP - (st.vx - vffx * ffG) * lagC
-  local eyEff = sErrY - pmy * st.sensY * C.PRED_COMP - (st.vy - vffy * ffG) * lagC
-  local dtc = math.max(dt, 0.004)
-  local axA = math.min(1 - math.exp(-kx * dtc), C.ALPHA_MAX)
-  local ayA = math.min(1 - math.exp(-ky * dtc), C.ALPHA_MAX)
-  local vdx = clamp((exEff * (axA / dtc) + vffx * ffG) * overshootMod, -C.TRACK_VMAX, C.TRACK_VMAX)
-  local vdy = clamp((eyEff * (ayA / dtc) + vffy * ffG * kyMul) * overshootMod, -C.TRACK_VMAX, C.TRACK_VMAX)
-  local vAx = 1 - math.exp(-dtc / vtauX)
-  local vAy = 1 - math.exp(-dtc / vtauY)
-  local mdv = C.TRACK_ACCEL * dtc * distMul * enemyMul * friendMod * startupMod
-  st.vx = st.vx + clamp((vdx - st.vx) * vAx, -mdv, mdv)
-  st.vy = st.vy + clamp((vdy - st.vy) * vAy, -mdv, mdv)
+  local lagC = C.TRACK_LAG_COMP*C.VTAU_NEAR
+  local ffG = st.fgS*engage
+  local exE = errX - pmx*st.sensX*C.PRED_COMP - (st.vx - vffx*ffG)*lagC
+  local eyE = errY - pmy*st.sensY*C.PRED_COMP - (st.vy - vffy*ffG)*lagC
+  if st.quiet > 0.3 and math.abs(errY) < C.VERT_DEAD_PX then eyE = eyE*0.3 end
+
+  local accX = wx*wx*exE - 2*zeta*wx*st.vx + vffx*ffG*wx*0.30
+  local accY = wy*wy*eyE - 2*zeta*wy*st.vy + vffy*ffG*wy*0.30
+  local mdv = C.SPRING_ACCEL*dtc*distMul*enemyMul*friendMod*startupMod
+  st.vx = st.vx + clamp(accX*dtc, -mdv, mdv)
+  st.vy = st.vy + clamp(accY*dtc, -mdv, mdv)
+
+  local vmax = C.SPRING_VMAX*friendMod*lerp(0.45,1.0,startupMod)
+  local vm = vlen(st.vx, st.vy)
+  if vm > vmax and vm > 0.001 then
+    local s = vmax/vm; st.vx, st.vy = st.vx*s, st.vy*s
+  end
 
   if st.userMoveInf > 0.02 and not reBusy then
-    local mxs, mys = st.userMomX * st.sensX, st.userMomY * st.sensY
-    local momM = vlen(mxs, mys)
+    local mxs, mys = st.userMomX*st.sensX, st.userMomY*st.sensY
+    local mm = vlen(mxs, mys)
     local hx, hy = 0, 0
-    if momM > 20 and eMag > 0.5 then
-      local al2 = (mxs * errX + mys * errY) / (momM * eMag)
-      if al2 > 0.35 then
-        local rel2 = smoothstep(0.35, 0.85, al2)
-        local carry = momM * C.USER_CARRY_MULT * rel2
-        hx, hy = mxs / momM * carry, mys / momM * carry
+    if mm > 20 and eMag > 0.5 then
+      local al = (mxs*errX + mys*errY)/(mm*eMag)
+      if al > 0.35 then
+        local carry = mm*C.USER_CARRY_MULT*smoothstep(0.35,0.85,al)
+        hx, hy = mxs/mm*carry, mys/mm*carry
       end
     end
-    local ha = clamp(st.userMoveInf * 16 * dtc, 0, 1)
-    st.vx = st.vx + (hx - st.vx) * ha
-    st.vy = st.vy + (hy - st.vy) * ha
+    local ha = clamp(st.userMoveInf*16*dtc, 0, 1)
+    st.vx = st.vx + (hx - st.vx)*ha
+    st.vy = st.vy + (hy - st.vy)*ha
   end
 
-  if reBusy then
-    st.vx = st.vx * math.exp(-dt / 0.045)
-    st.vy = st.vy * math.exp(-dt / 0.045)
+  local springScale = 1
+  if st.imp:active() or reBusy then
+    local d = math.exp(-dtc/C.IMP_SPRING_DAMP)
+    st.vx, st.vy = st.vx*d, st.vy*d
+    springScale = C.IMP_SPRING_SHARE
   end
 
-  local fx = st.vx * st.dtS + (jx + pulseX + nvx) * engage
-  local fy = st.vy * st.dtS + (jy + pulseY + nvy) * engage
-
-  local trackShare = reBusy and 0.25 or 0.78
-  local tm = vlen(fx, fy)
-  local trackCap = budget * trackShare
-  if tm > trackCap and tm > 0.0005 then
-    local s = trackCap / tm
-    fx, fy = fx * s, fy * s
+  local fx, fy = st.vx*dtc*springScale, st.vy*dtc*springScale
+  local sm = vlen(fx, fy)
+  local sCap = budget*C.SPRING_BUDGET_SHARE
+  if sm > sCap and sm > 0.0005 then
+    local s = sCap/sm; fx, fy = fx*s, fy*s
   end
 
-  local usedMag = vlen(fx, fy)
-  local room = math.max(budget - usedMag, 0)
-  local flickX, flickY = 0, 0
-  if not reBusy then
-    flickX, flickY = updateFlickAndMicro(errX, errY, dt, startupMod, room)
-  else
-    st.flickVX = st.flickVX * 0.6; st.flickVY = st.flickVY * 0.6
-    st.microVX = st.microVX * 0.6; st.microVY = st.microVY * 0.6
-  end
-  fx = fx + flickX * engage * friendMod
-  fy = fy + flickY * engage * friendMod
-
-  if C.SACC_ENABLE and not reBusy then
-    usedMag = vlen(fx, fy)
-    local saccRoom = math.max(budget - usedMag, 0) * C.SACC_BUDGET_SHARE
-    local six, siy = st.sacc:step(dt)
-    local sm2 = vlen(six, siy)
-    if sm2 > saccRoom and sm2 > 0.0005 then
-      local s = saccRoom / sm2
-      six, siy = six * s, siy * s
-    end
-    local restMul = (st.rest > 0.5) and C.SACC_REST_REDUCE or 1
-    fx = fx + six * restMul * startupMod * friendMod
-    fy = fy + siy * restMul * startupMod * friendMod
-    if st.sacc:ready() and eMag > C.SACC_MIN_ERR and startupMod > 0.15 and flickLandOk() then
-      local chance = clamp(eMag / 34, 0.12, 0.85)
-      if rnd() < chance then
-        st.sacc:fire(errX, errY, eMag, math.max(budget - vlen(fx, fy), 0))
-      end
-    end
-  end
+  local impGate = clamp(startupMod*friendMod*(1-st.userMoveInf), 0, 1)
+  fx = fx + (impX + reIX)*impGate
+  fy = fy + (impY + reIY)*impGate
 
   if not reBusy then
-    fx, fy = shapeMovement(fx, fy, eMag, budget, dt, startupMod, friendMod)
-    fx = fx * hesitScale
-    fy = fy * hesitScale
-  end
-
-  fx = fx + reIX * startupMod * friendMod
-  fy = fy + reIY * startupMod * friendMod
-
-  if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving and not reBusy then
-    local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
-    fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65 * friendMod * startupMod
-    fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms * friendMod * startupMod
+    fx, fy = shapeMovement(fx, fy, eMag, dt, startupMod, friendMod)
+    fx, fy = fx*hesit, fy*hesit
   end
 
   if st.tpActive > 0.01 then
-    local s = math.max(1 - st.tpActive * 0.65, 0)
-    fx, fy = fx * s, fy * s
+    local s = math.max(1 - st.tpActive*0.5, 0)
+    fx, fy = fx*s, fy*s
   end
 
-  local cap = eMag * C.ERRCAP + C.ERRCAP_MIN
-  fx = clamp(fx, -cap, cap)
-  fy = clamp(fy, -cap, cap)
-
-  local hardCap = math.min(budget, C.SPEED_HARD_CAP * friendMod * lerp(C.HOLD_VEL_CAP_MIN, 1.0, startupMod))
+  local hardCap = math.min(eMag*C.OUT_MAX_FRAC + C.OUT_MAX_FLOOR,
+                           C.SPEED_HARD_CAP*friendMod*lerp(C.HOLD_VEL_CAP_MIN,1.0,startupMod))
   local fm = vlen(fx, fy)
   if fm > hardCap and fm > 0.0005 then
-    local s = hardCap / fm
-    fx, fy = fx * s, fy * s
+    local s = hardCap/fm; fx, fy = fx*s, fy*s
   end
 
-  if reBusy then
+  if reBusy or st.imp:active() then
     st.outX, st.outY = fx, fy
   else
-    local oa = 1 - math.exp(-dtc / C.OUT_TAU)
-    st.outX = st.outX + (fx - st.outX) * oa
-    st.outY = st.outY + (fy - st.outY) * oa
+    local oa = 1 - math.exp(-dtc/C.OUT_TAU)
+    st.outX = st.outX + (fx - st.outX)*oa
+    st.outY = st.outY + (fy - st.outY)*oa
     fx, fy = st.outX, st.outY
     local om = vlen(fx, fy)
     if om > hardCap and om > 0.0005 then
-      local s = hardCap / om
-      fx, fy = fx * s, fy * s
+      local s = hardCap/om; fx, fy = fx*s, fy*s
       st.outX, st.outY = fx, fy
     end
   end
 
-  if C.ASYM_ENABLE and C.ASYM_APPLY_DELAYS and not reBusy then
-    st.asym:push(fx, fy)
-    fx, fy = st.asym:pop()
+  if C.SETTLE_QUIET_ENABLE and st.quiet > 0.01 then
+    local q = st.quiet*(1 - clamp(eMag/C.SETTLE_QUIET_ERR,0,1))
+    if q > 0 then
+      local keep = 1-q
+      st.vx, st.vy = st.vx*keep, st.vy*keep
+      fx, fy = fx*keep, fy*keep
+      st.outX, st.outY = st.outX*keep, st.outY*keep
+    end
   end
 
-  fx = fx * startupMod
-  fy = fy * startupMod
+  if st.jumpFrozen and fy < 0 then
+    fy = fy*C.JUMP_FREEZE_UP_KILL
+    st.vy = math.min(st.vy, 0); st.outY = math.min(st.outY, 0)
+  end
 
-  if not calibrated() then fx, fy = fx * C.CALIB_SCALE, fy * C.CALIB_SCALE end
+  fx, fy = fx*startupMod, fy*startupMod
+  if not calibrated() then fx, fy = fx*C.CALIB_SCALE, fy*C.CALIB_SCALE end
   return fx, fy
 end
 
 local function trailStep(dt, tau)
-  local k = math.exp(-dt / tau)
-  st.vx = st.vx * k; st.vy = st.vy * k
-  st.jump = nil; st.pulse = nil; st.nudge = nil
+  local k = math.exp(-dt/tau)
+  st.vx, st.vy = st.vx*k, st.vy*k
+  st.imp:cancelAll()
+  st.nudgePending = false
   st.outX, st.outY = 0, 0
   st.pgS = expDecay(st.pgS, 0, 0.08, dt)
   st.fgS = expDecay(st.fgS, 0, 0.08, dt)
-  st.flickVX = st.flickVX * 0.85
-  st.flickVY = st.flickVY * 0.85
-  st.microVX = expDecay(st.microVX, 0, 0.1, dt)
-  st.microVY = expDecay(st.microVY, 0, 0.1, dt)
-  local fx, fy = st.vx * st.dtS, st.vy * st.dtS
+  local fx, fy = st.vx*st.dtS, st.vy*st.dtS
   local m = vlen(fx, fy)
-  if m > C.RELEASE_MAX_PIXELS then local s = C.RELEASE_MAX_PIXELS / m; fx, fy = fx * s, fy * s end
+  if m > C.RELEASE_MAX_PIXELS then local s = C.RELEASE_MAX_PIXELS/m; fx, fy = fx*s, fy*s end
   return fx, fy
 end
 
@@ -2980,26 +2845,26 @@ end
 local function releaseAll()
   if not C.ANTI_RECOIL_ALWAYS_ON then st.antiX, st.antiY = 0, 0 end
   st.userMomX, st.userMomY = 0, 0
-  st.vx = st.vx * 0.4; st.vy = st.vy * 0.4
+  st.vx, st.vy = st.vx*0.5, st.vy*0.5
   st.outX, st.outY = 0, 0
-  st.pgS = 0; st.fgS = 0; st.boost = 0; st.rest = 0; st.restT = 0; st.wasRest = false
-  st.evState = "in"; st.jump = nil; st.pulse = nil; st.nudge = nil; st.nudgePending = false
+  st.pgS, st.fgS, st.boost, st.rest, st.restT = 0, 0, 0, 0, 0
+  st.wasRest = false; st.evState = "in"; st.nudgePending = false
+  st.imp:cancelAll(); st.reentry:softCancel()
   st.assistT = 0; st.userMoveInf = 0
-  st.amb = {active = false}; st.ambW = 0
-  st.hist = {}; st.kinInit = false
-  st.aimInit = false
-  st.flickVX = 0; st.flickVY = 0; st.microVX = 0; st.microVY = 0
+  st.amb = {active=false}; st.ambW = 0
+  st.hist = {}; st.kinInit = false; st.aimInit = false
   st.outOfFovTimer = 0; st.targetOutOfFov = false
   st.enemySpeedSmooth = 0
-  st.prevErrX = 0; st.prevErrY = 0; st.overshootDetected = false; st.overshootTimer = 0
-  st.sacc:reset(); st.reentry:reset(); st.wander:reset(); st.style:reset()
+  st.prevErrX, st.prevErrY = 0, 0
+  st.overshootDetected = false; st.overshootTimer = 0
+  st.quiet, st.quietT, st.slowReactT = 0, 0, 0
+  clearJumpFreeze(); st.style:reset()
 end
 
 local function beginHold()
   if st.holding then return end
   st.holding = true
-  st.lockAge = 0
-  st.aimInit = false
+  st.lockAge = 0; st.aimInit = false
   st.assistK = C.HOLD_ASSIST_START
   st.holdDelay = rRange(C.HOLD_DELAY_MIN, C.HOLD_DELAY_MAX)
   st.holdRamp = 0
@@ -3007,27 +2872,27 @@ local function beginHold()
   st.startupMod = 0
   st.vx, st.vy = 0, 0
   st.outX, st.outY = 0, 0
-  st.flickVX, st.flickVY = 0, 0
-  st.microVX, st.microVY = 0, 0
   st.accumX, st.accumY = 0, 0
   if not C.ANTI_RECOIL_ALWAYS_ON then
     st.antiX, st.antiY = 0, 0
     st.recoilX, st.recoilY = 0, 0
   end
-  st.jump = nil; st.pulse = nil; st.nudge = nil
-  st.boost = 0
-  st.approachProgress = 0
+  st.imp:clear()
+  st.impCooldown, st.microImpCd, st.bigImpCd = 0, 0, 0
+  st.nudgePending = false; st.boost = 0
   st.aimPointFrozen = false; st.aimPointReevalT = 0
+  st.rigHeadOff, st.rigTorsoOff = nil, nil
+  st.quiet, st.quietT = 0, 0
+  st.slowReactT, st.prevTargetSpeed = 0, 0
+  st.speedRoll, st.tauRoll = 1, 1
+  clearJumpFreeze()
   Vis.guardFrame = -1; Vis.guardOk = true
-  st.sacc:reset(); st.hesit:reset(); st.asym:reset(); st.reentry:reset()
-  st.wander:reset(); st.style:reset()
+  st.hesit:reset(); st.asym:reset(); st.reentry:reset(); st.style:reset()
 end
 
 local function endHold()
   st.holding = false
-  st.holdDelay = 0
-  st.holdRamp = 1
-  st.startupMod = 1
+  st.holdDelay = 0; st.holdRamp = 1; st.startupMod = 1
   dropTarget()
 end
 
@@ -3038,10 +2903,9 @@ local function updateStartup(dt)
     return
   end
   if st.holdRamp < 1 then
-    st.holdRamp = math.min(1, st.holdRamp + dt / math.max(st.holdRampTime, 0.05))
+    st.holdRamp = math.min(1, st.holdRamp + dt/math.max(st.holdRampTime, 0.05))
   end
-  local eased = st.holdRamp ^ C.HOLD_RAMP_CURVE
-  st.startupMod = C.HOLD_RAMP_FLOOR + (1 - C.HOLD_RAMP_FLOOR) * eased
+  st.startupMod = C.HOLD_RAMP_FLOOR + (1 - C.HOLD_RAMP_FLOOR)*(st.holdRamp^C.HOLD_RAMP_CURVE)
 end
 
 local connB = UserInputService.InputBegan:Connect(function(i, gp)
@@ -3052,9 +2916,7 @@ local connB = UserInputService.InputBegan:Connect(function(i, gp)
       st.m1, st.m2, st.holding = false, false, false
       st.holdDelay = 0; st.holdRamp = 1; st.startupMod = 1
       dropTarget()
-    else
-      if st.m1 or st.m2 then beginHold() end
-    end
+    elseif st.m1 or st.m2 then beginHold() end
     return
   end
   if gp then return end
@@ -3079,35 +2941,23 @@ local function step(dt)
   if MY.dead then return end
   camera = workspace.CurrentCamera or camera
   if not camera then return end
-  updateSrc(dt)
-  updateSens(dt)
-  updateFov(dt)
+  updateSrc(dt); updateSens(dt)
   if not st.on or not player.Character then return end
-
-  if C.ANTI_RECOIL_ALWAYS_ON then
-    updateAntiRecoil(dt)
-    calibProbe(dt)
-  end
-
+  if C.ANTI_RECOIL_ALWAYS_ON then updateAntiRecoil(dt); calibProbe(dt) end
   Vis.beginFrame()
   updateUserMove(dt)
-
   if C.AUTO and not st.holding then beginHold() end
-
   if not st.holding or not aimGateOpen() then
     releaseAll()
     if C.ANTI_RECOIL_ALWAYS_ON then sendMouseRelative(0, 0) end
     return
   end
-
   updateStartup(dt)
-
   if st.holdDelay > 0 then
     st.accumX, st.accumY = 0, 0
     st.vx, st.vy = 0, 0
     st.outX, st.outY = 0, 0
-    local cursor0 = getCursor()
-    selectTarget(cursor0, dt)
+    selectTarget(getCursor(), dt)
     if st.targetChar then
       local tr = st.targetChar:FindFirstChild("HumanoidRootPart")
       if tr then pushHistory(tr.Position); st.lastTargetPos = tr.Position end
@@ -3115,65 +2965,46 @@ local function step(dt)
     if C.ANTI_RECOIL_ALWAYS_ON then sendMouseRelative(0, 0) end
     return
   end
-
-  if not C.ANTI_RECOIL_ALWAYS_ON then
-    updateAntiRecoil(dt)
-    calibProbe(dt)
-  end
-
+  if not C.ANTI_RECOIL_ALWAYS_ON then updateAntiRecoil(dt); calibProbe(dt) end
   st.lockAge = st.lockAge + dt
   local cursor = getCursor()
-
   updateYankDetection()
   selectTarget(cursor, dt)
-
-  if not st.target or not st.targetChar or not st.targetChar.Parent then
-    handleLost(dt)
-    return
-  end
-  local targetRoot = st.targetChar:FindFirstChild("HumanoidRootPart")
-  if not targetRoot then
+  if not st.target or not st.targetChar or not st.targetChar.Parent then handleLost(dt) return end
+  local tr = st.targetChar:FindFirstChild("HumanoidRootPart")
+  if not tr then
     if st.targetOutOfFov and st.lastKnownAimWorld then
       local sp = camera:WorldToViewportPoint(st.lastKnownAimWorld)
       if sp.Z > 0 then
-        local eMag0 = vlen(st.lastKnownAimScreenX - cursor.X, st.lastKnownAimScreenY - cursor.Y)
-        stepHumanModules(dt, eMag0, st.startupMod)
+        updateQuiet(dt); updateSlowReact(dt)
         local fx, fy = solve(cursor, st.lastKnownAimScreenX, st.lastKnownAimScreenY, dt)
         sendMouseRelative(fx, fy)
         return
       end
     end
-    handleLost(dt)
-    return
+    handleLost(dt) return
   end
-
-  pushHistory(targetRoot.Position)
-  local curPos = targetRoot.Position
+  pushHistory(tr.Position)
+  local cur = tr.Position
   if st.lastTargetPos then
-    local js = (curPos - st.lastTargetPos).Magnitude
-    if js > C.TP_JUMP_STUDS or js / math.max(dt, 0.001) > 100 then
+    local js = (cur - st.lastTargetPos).Magnitude
+    if js > C.TP_JUMP_STUDS or js/math.max(dt,0.001) > 100 then
       st.tpActive = 1.0
       st.tpIgnore = math.max(st.tpIgnore, C.TP_RESET_T)
+      clearJumpFreeze(); st.imp:cancelAll()
     end
   end
-  st.lastTargetPos = curPos
+  st.lastTargetPos = cur
   st.tpActive = expDecay(st.tpActive, 0, 0.35, dt)
-
   local ax, ay = computeAim(st.targetChar, dt)
-  if not ax then
-    coastBlocked(dt)
-    return
-  end
+  if not ax then coastBlocked(dt) return end
   if st.wasHidden then
-    st.wasHidden = false
-    st.hideTravel = 0
+    st.wasHidden = false; st.hideTravel = 0
     st.evState = "wait"; st.evTimer = reactDelay(false)
     st.waitPull = C.LOST_PULL; st.waitFF = C.LOST_FF; st.evRetries = 0
   end
-
-  local eMag = vlen(ax - cursor.X, ay - cursor.Y)
-  stepHumanModules(dt, eMag, st.startupMod)
-
+  st.asym:step(dt)
+  updateQuiet(dt); updateSlowReact(dt)
   local fx, fy = solve(cursor, ax, ay, dt)
   sendMouseRelative(fx, fy)
 end
@@ -3189,8 +3020,4 @@ end
 
 table.insert(MY.conns, connB)
 table.insert(MY.conns, connE)
-MY.user = USER
-MY.C = C
-MY.st = st
-MY.friendCache = friendCache
-MY.Vis = Vis
+MY.user, MY.C, MY.st, MY.Vis = USER, C, st, Vis
