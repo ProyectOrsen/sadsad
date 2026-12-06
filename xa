@@ -19,7 +19,7 @@ end
 task.wait(0.12)
 local camera=workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
-local MY={dead=false,conns={},version="5.0.0"}
+local MY={dead=false,conns={},version="5.2.0"}
 _G.AA=MY
 local clock=os.clock
 local RNG=Random.new()
@@ -79,8 +79,7 @@ local function fbm1(t,seed,oct)
 end
 local C={
 CLICK_L=true,CLICK_R=true,AUTO=false,TOGGLE=Enum.KeyCode.X,
-FOV=170,FOV_TRAIL=120,FOV_CURRENT_TARGET_BONUS=0,
-RANGE_PLAYER=1200,RANGE_NPC=700,RANGE_JUDGE=20,AIM_NPC=true,
+FOV=170,RANGE_PLAYER=1200,RANGE_NPC=700,RANGE_JUDGE=20,AIM_NPC=true,
 WALLCHECK=true,WB_ENABLE=true,WB_MAX_THICK=0.0,WB_MAX_PARTS=0,WB_MAX_STEPS=10,
 WB_IGNORE_CHARACTERS=true,WB_RESPECT_CANCOLLIDE=true,
 WB_SOFT_MATERIALS={Glass=true,ForceField=true},
@@ -95,51 +94,52 @@ ASSIST_STRENGTH=1.0,OUT_SMOOTH_TAU=0.006,OUT_MAX_ACCEL=200000,
 CLOSE_SOFT_RADIUS=18,CLOSE_SOFT_MIN=1.0,CLOSE_SOFT_POWER=1.2,
 FOV_FADE_START=999,FOV_FADE_END=1000,
 SWITCH_STEER_SPEED=190,SWITCH_INTENT_BONUS=70,
-PRED_BODY_CAP=4.0,PRED_SCREEN_MAX_PX=52,BLOCK_FADE_TAU=0.06,
+PRED_BODY_CAP=4.0,PRED_SCREEN_MAX_PX=52,
 BODY_CLAMP_ENABLE=true,BODY_CLAMP_PAD=0.14,
-DEAD_DROP_IMMEDIATE=true,REACH_BOOST_MAX=0.35,REACH_START=25,REACH_FULL=130,
-FF_ENABLE=true,FF_GAIN=1.0,FF_MAX_PX=30,FF_FADE_PX_START=300,FF_FADE_PX_END=720,
+DEAD_DROP_IMMEDIATE=true,REACH_BOOST_MAX=0.30,REACH_START=25,REACH_FULL=130,
+FF_ENABLE=true,FF_GAIN=1.0,FF_FADE_PX_START=300,FF_FADE_PX_END=720,
 HIDE_KEEP_TIME=0.30,HIDE_FADE_TAU=0.10,HIDE_EXTRAP_MAX=0.0,
 RELEASE_INTENT_SPEED=120,RELEASE_INTENT_ALONG=-0.25,RELEASE_INTENT_TIME=0.09,
-PRED_FAR_START=80,PRED_FAR_END=400,PRED_FAR_MULT=1.6,
+PRED_FAR_START=80,PRED_FAR_END=400,
 PRED_BODY_CAP_FAR=7,PRED_SCREEN_MAX_FAR=110,
 AIR_LEAD_RISE=0.0,AIR_LEAD_FALL=0.06,AIR_Y_MAX=1.2,
-AIR_FLICK_ENABLE=true,AIR_FLICK_MAX_H=8,AIR_FLICK_FRAC_H=0.70,
+AIR_FLICK_ENABLE=false,AIR_FLICK_MAX_H=8,AIR_FLICK_FRAC_H=0.70,
 AIR_FLICK_GAIN=0.60,AIR_FLICK_TIME=0.155,
-INTENT_ENABLE=true,INTENT_MIN_SPEED=110,INTENT_MIN_ERR=12,INTENT_MAX_ERR=260,
-INTENT_DOT_MIN=0.45,INTENT_DOT_FULL=0.85,INTENT_FLICK_FRAC=0.42,
-INTENT_FLICK_TIME=0.135,INTENT_COOLDOWN=0.55,INTENT_BOOST=0.28,
-INTENT_ATTACK=0.30,INTENT_DECAY=1.65,
+INTENT_ENABLE=true,INTENT_MIN_SPEED=110,INTENT_MIN_ERR=14,INTENT_MAX_ERR=240,
+INTENT_DOT_MIN=0.50,INTENT_DOT_FULL=0.88,INTENT_FLICK_FRAC=0.38,
+INTENT_FLICK_TIME=0.140,INTENT_COOLDOWN=0.60,INTENT_BOOST=0.22,
+INTENT_ATTACK=0.32,INTENT_DECAY=1.60,
 MANUAL_ALONG_RELIEF=0.90,
-AXIS_VARY_AMP=0.13,AXIS_VARY_AMP_Y=0.09,AXIS_VARY_FREQ=0.31,
+AXIS_VARY_AMP=0.10,AXIS_VARY_AMP_Y=0.07,AXIS_VARY_FREQ=0.28,
 VERT_OMEGA_MULT=0.94,
-ARC_AMP=0.09,ARC_FREQ=0.44,ARC_NEAR=18,ARC_FAR=80,
-FLICK_WINDUP=0.030,FLICK_WINDUP_SCALE=0.45,
-HANDOFF_ENABLE=true,HANDOFF_DAMP_RATE=16,HANDOFF_GAIN=0.85,HANDOFF_MOM_TAU=0.30,
+ARC_AMP=0.07,ARC_FREQ=0.40,ARC_NEAR=18,ARC_FAR=80,
+FLICK_WINDUP=0.032,FLICK_WINDUP_SCALE=0.50,
+HANDOFF_ENABLE=true,HANDOFF_DAMP_RATE=14,HANDOFF_GAIN=0.80,HANDOFF_MOM_TAU=0.30,
 USER_VEL_TAU=0.04,INTENT_STOP_SPEED=170,INTENT_RECENT_T=0.30,
 PRED_LEARN_ENABLE=true,PRED_LEARN_H_BASE=0.16,PRED_LEARN_H_DIST=0.0003,
 PRED_LEARN_RATE=0.04,PRED_LEARN_MIN=0.55,PRED_LEARN_MAX=1.6,PRED_LEARN_MIN_SPEED=4,
 FF_VEL_TAU=0.06,SEP_GAIN_DECAY=0.985,
-FLOW_K=26.0,FLOW_K_MAX=42.0,FLOW_ACCEL=58000.0,FLOW_BRAKE=0.86,FLOW_VMAX=14000.0,
-PRED_RADIAL_KEEP=0.12,LOOSE_FRAC=0.07,LOOSE_FREQ=0.20,STEER_EASE_AMT=0.14,
+FLOW_K=25.0,FLOW_K_MAX=40.0,FLOW_ACCEL=52000.0,FLOW_BRAKE=0.90,FLOW_VMAX=12500.0,
+FLOW_JERK_TAU=0.008,FLOW_VTAU=0.030,
+PRED_RADIAL_KEEP=0.12,LOOSE_FRAC=0.06,LOOSE_FREQ=0.20,STEER_EASE_AMT=0.12,
 ZONE_W_STUDS=1.05,ZONE_H_STUDS=2.5,ZONE_MIN_PX=5,ZONE_IN=0.8,ZONE_OUT=1.15,
-ZONE_PULL=0.06,ZONE_FLICK=2.10,
+ZONE_FLICK=2.20,
 TRACK_PULL_MIN=0.86,TRACK_DEAD_IN=0.30,TRACK_DEAD_OUT=1.05,
-EV_REACT_PULL=0.90,EV_FLICK_PULL=0.62,EV_FLICK_BASE=0.090,EV_FLICK_PER_PX=0.00050,
-EV_FLICK_MIN=0.095,EV_FLICK_MAX=0.180,
-EV_LAND_FRAC=1.00,EV_LAND_JITTER=0.018,
-EV_ARC=0.07,EV_MAX_RETRIES=2,
-EV_ATTACK=0.30,EV_DECAY=1.65,EV_MAX_STEP_PX=32,EV_MAX_STEP_FRAC=0.32,
-OVS_ENABLE=true,OVS_TRIGGER_ERR=17.0,OVS_MIN_SPEED=250.0,
-OVS_LEAD_TIME=0.055,OVS_MIN_PX=2.0,OVS_MAX_PX=15.0,
-OVS_PUSH_T=0.055,OVS_HOLD_T=0.045,OVS_RETURN_T=0.200,
-OVS_RETURN_VEL_MULT=0.58,OVS_COOLDOWN=0.34,OVS_ALONG_DOT=0.50,
+EV_REACT_PULL=0.90,EV_FLICK_PULL=0.60,EV_FLICK_BASE=0.090,EV_FLICK_PER_PX=0.00050,
+EV_FLICK_MIN=0.095,EV_FLICK_MAX=0.175,
+EV_LAND_FRAC=1.00,EV_LAND_JITTER=0.015,
+EV_ARC=0.06,EV_MAX_RETRIES=1,
+EV_ATTACK=0.32,EV_DECAY=1.60,EV_MAX_STEP_PX=30,EV_MAX_STEP_FRAC=0.30,
+OVS_ENABLE=true,OVS_TRIGGER_ERR=16.0,OVS_MIN_SPEED=220.0,
+OVS_LEAD_TIME=0.050,OVS_MIN_PX=1.5,OVS_MAX_PX=12.0,
+OVS_PUSH_T=0.060,OVS_HOLD_T=0.040,OVS_RETURN_T=0.220,
+OVS_RETURN_VEL_MULT=0.55,OVS_COOLDOWN=0.40,OVS_ALONG_DOT=0.55,
 OVS_PUSH_JITTER=0.25,OVS_RETURN_JITTER=0.30,OVS_HOLD_JITTER=0.35,
-OVS_MAX_RATIO=0.42,
+OVS_MAX_RATIO=0.38,OVS_STARTUP_GATE=0.35,
 SWITCH_MIN_INTERVAL=0.22,AIR_AIM_T_SHIFT=0.06,
 KIN_ALPHA=0.55,KIN_BETA=0.21,KIN_MIN_MOVE=0.012,KIN_MAX_HOLD=0.12,
 PRED_V0=2.5,PRED_V1=8,PRED_T_BASE=0.07,PRED_T_DIST=0.00028,PRED_T_MAX=0.24,
-FF_VEL_TAU_DOWN=0.025,FLOW_JERK_TAU=0.006,FLOW_VTAU=0.028,
+FF_VEL_TAU_DOWN=0.025,
 SWITCH_MAX_DIST_RATIO=2.0,SWITCH_DIST_SLACK=50,SWITCH_DWELL=0.09,
 FAR_FOV_START=250,FAR_FOV_END=900,FAR_FOV_MIN=0.45,SCORE_DIST_W=0.03,
 TARGET_GRACE_TIME=0.35,TARGET_GRACE_STILL=0.55,VIS_GRACE_TIME=0.25,
@@ -147,53 +147,48 @@ TARGET_SWITCH_MARGIN=8,TARGET_KEEP_BONUS=12,
 AIM_POINT_MODE="Dynamic",AIM_ROOT_OFFSET_Y=1.6,
 AIM_HEAD_OFFSET_Y=0.25,AIM_FOOT_OFFSET_Y=-1.05,
 AIM_PROX_RADIUS_MULT=1.8,AIM_PROX_RADIUS_MIN=95,
-AIM_FOLLOW_CURSOR=0.30,AIM_HEAD_T=0.10,
-AIM_ZONE_BASE=0.30,AIM_ZONE_DEV=0.055,AIM_ZONE_FAR_DEV=0.115,
-AIM_ZONE_FAR_CHANCE=0.22,
-AIM_ZONE_GLIDE_T=0.78,AIM_ZONE_MAX_SPEED=0.20,
-AIM_ZONE_HOLD_MIN=1.70,AIM_ZONE_HOLD_MAX=3.60,
-AIM_ZONE_SETTLE=0.012,
-AIM_ZONE_HARD_MIN=0.16,AIM_ZONE_HARD_MAX=0.46,
-AIM_LAT_DEV=0.22,AIM_LAT_FAR_DEV=0.42,
-AIM_LAT_GLIDE_T=0.88,AIM_LAT_MAX_SPEED=0.32,AIM_LAT_SETTLE=0.030,
-AIM_LAT_HARD_MAX=0.62,
-AIM_HB_GLIDE_T=0.70,AIM_HB_MAX_SPEED=0.55,
-AIM_CEIL_PAD=0.40,EMOTE_HEAD_TOL=0.55,EMOTE_PART_TOL=1.10,EMOTE_LAT_MAX=2.20,
+AIM_FOLLOW_CURSOR=0.28,
+AIM_WANDER_SPEED=0.16,AIM_WANDER_AMP=0.13,AIM_WANDER_TAU=0.85,
+AIM_WANDER_LAT_AMP=0.20,AIM_WANDER_LAT_SPEED=0.13,
+AIM_ZONE_BASE=0.30,AIM_ZONE_HARD_MIN=0.17,AIM_ZONE_HARD_MAX=0.46,
+AIM_LAT_HARD_MAX=0.55,
+AIM_HB_GLIDE_T=0.75,AIM_HB_MAX_SPEED=0.45,
+AIM_CEIL_PAD=0.35,EMOTE_HEAD_TOL=0.55,EMOTE_PART_TOL=1.10,EMOTE_LAT_MAX=2.20,
 PHANTOM_FLAT=4.5,PHANTOM_VERT=4.0,PHANTOM_T=0.10,
-DEADZONE_ENABLE=false,DEADZONE_RADIUS=3.0,DEADZONE_MIN_SCALE=0.75,
+DEADZONE_ENABLE=true,DEADZONE_RADIUS=3.0,DEADZONE_MIN_SCALE=0.60,
 SEP_LAT_ALPHA=0.08,SEP_DEADBAND_MIN=0.9,SEP_DEADBAND_REL=0.25,
 SEP_K_SAMPLES=24,SEP_K_MIN_RAW=3,SEP_PITCH_LIMIT=1.35,
 SEP_GAME_DEAD_RAD=0.00035,GAME_PITCH_TAU=0.05,
 USER_MOVE_ALONG_RELIEF=0.95,USER_MOVE_REDUCE_ENABLE=true,
-USER_MOVE_VEL_THRESH=250,USER_MOVE_SCALE=0.60,
-USER_MOVE_ATTACK_TAU=0.05,USER_MOVE_RELEASE_TAU=0.14,USER_MOVE_MIN_INFLUENCE=0.55,
+USER_MOVE_VEL_THRESH=260,USER_MOVE_SCALE=0.62,
+USER_MOVE_ATTACK_TAU=0.05,USER_MOVE_RELEASE_TAU=0.14,USER_MOVE_MIN_INFLUENCE=0.58,
 USER_YANK_ENABLE=true,USER_YANK_VEL_THRESH=1900,USER_YANK_DOT_THRESH=-0.55,
-USER_YANK_TIME=0.20,USER_YANK_SCALE=0.55,
+USER_YANK_TIME=0.18,USER_YANK_SCALE=0.55,
 PRED_STILL_CUTOFF=true,PRED_STILL_VEL=3.5,
 STICKY_ENABLE=true,STICKY_OUT_OF_FOV_TIME=0.85,STICKY_FAST_EXTRA=0.35,
 STICKY_FAST_VEL_MIN=8,STICKY_FAST_VEL_MAX=35,
 STICKY_YANK_ENABLE=true,STICKY_YANK_PIXELS=260,STICKY_YANK_TIME=0.10,STICKY_YANK_DROP_TIME=0.15,
-ENGAGE_ENABLE=false,ACQUIRE_PULSE_ENABLE=false,TAU_REACT=0.08,TAU_LOST=0.16,
-SPRING_TAU=0.042,SPRING_ZETA=1.00,SPRING_OMEGA_SMOOTH=0.030,SPRING_OUTPUT_GAIN=1.0,
-SPRING_VEL_SMOOTH_TAU=0.006,SPRING_VEL_MAX_DELTA=60000,ZETA_SMOOTH_TAU=0.15,
-TOTAL_BOOST_CAP=2.20,
-TARGET_SPEED_ADAPT_ENABLE=true,TARGET_SPEED_BOOST_MIN=5,TARGET_SPEED_BOOST_MAX=28,TARGET_SPEED_BOOST_AMT=0.35,
-PROXIMITY_ADAPT_ENABLE=true,PROXIMITY_BOOST_RANGE=35,PROXIMITY_BOOST_AMT=0.15,
+TAU_REACT=0.08,TAU_LOST=0.16,
+SPRING_TAU=0.044,SPRING_ZETA=1.15,SPRING_OMEGA_SMOOTH=0.038,SPRING_OUTPUT_GAIN=1.0,
+SPRING_VEL_SMOOTH_TAU=0.007,SPRING_VEL_MAX_DELTA=60000,ZETA_SMOOTH_TAU=0.20,
+TOTAL_BOOST_CAP=2.0,
+TARGET_SPEED_ADAPT_ENABLE=true,TARGET_SPEED_BOOST_MIN=5,TARGET_SPEED_BOOST_MAX=28,TARGET_SPEED_BOOST_AMT=0.30,
+PROXIMITY_ADAPT_ENABLE=true,PROXIMITY_BOOST_RANGE=35,PROXIMITY_BOOST_AMT=0.12,
 SURFACE_PREDICT_ENABLE=true,SURFACE_PREDICT_MARGIN=1.5,SURFACE_PREDICT_MAX_CAST=60,
 SURFACE_PREDICT_VEL_MIN=5,SURFACE_PREDICT_GROUND_ENABLE=true,SURFACE_PREDICT_GROUND_MARGIN=1.0,
 GAIT_ENABLE=true,GAIT_PERIOD_MIN=0.22,GAIT_PERIOD_MAX=0.48,GAIT_CURVE_DEPTH=0.0,GAIT_PAUSE_CHANCE=0.10,
-MICRO_PAUSE_ENABLE=false,MICRO_PAUSE_TIMER_MIN=0.8,MICRO_PAUSE_TIMER_MAX=1.9,
-MICRO_PAUSE_HOLD_MIN=0.03,MICRO_PAUSE_HOLD_MAX=0.08,MICRO_PAUSE_CHANCE=0.10,MICRO_PAUSE_SCALE=0.70,
-CLOSE_SNAP_ENABLE=true,CLOSE_SNAP_RANGE=12,CLOSE_SNAP_K_MULT=1.0,CLOSE_SNAP_OM_MULT=1.0,
-SPRING_SPEED_MOD_AMP=0.05,SPRING_SPEED_MOD_FREQ=1.2,
-SPRING_ZETA_MOD_AMP=0.03,SPRING_ZETA_MOD_FREQ=1.5,
+MICRO_PAUSE_ENABLE=false,
+CLOSE_SNAP_ENABLE=false,
+SPRING_SPEED_MOD_AMP=0.04,SPRING_SPEED_MOD_FREQ=1.0,
+SPRING_ZETA_MOD_AMP=0.02,SPRING_ZETA_MOD_FREQ=1.3,
 DOUBLE_TAP_ENABLE=true,DOUBLE_TAP_MIN_INTERVAL=0.9,DOUBLE_TAP_MAX_INTERVAL=2.1,
 DOUBLE_TAP_CHANCE=0.07,DOUBLE_TAP_AMP=0.035,DOUBLE_TAP_TAU=0.060,
-CLOSE_ZETA_BOOST=0.20,CLOSE_ZETA_RANGE=5,
-FLICK_ENABLE=true,FLICK_ERR_MIN=26,FLICK_ERR_FAR=95,FLICK_GAIN=0.34,
-FLICK_RAMP=0.140,FLICK_COOLDOWN=0.32,FLICK_WOBBLE_AMP=0.05,
-FLICK_TRIGGER_CHANCE=0.14,
-FLICK_ATTACK=0.32,FLICK_DECAY=1.60,FLICK_MAX_STEP_PX=30,FLICK_MAX_STEP_FRAC=0.32,
+CLOSE_ZETA_BOOST=0.32,CLOSE_ZETA_RANGE=8,
+STILL_ZETA_BOOST=0.32,STILL_ZETA_RANGE=16.0,STILL_VEL_THRESH_ZETA=4.0,
+FLICK_ENABLE=true,FLICK_ERR_MIN=28,FLICK_ERR_FAR=100,FLICK_GAIN=0.24,
+FLICK_RAMP=0.145,FLICK_COOLDOWN=0.38,FLICK_WOBBLE_AMP=0.04,
+FLICK_TRIGGER_CHANCE=0.10,
+FLICK_ATTACK=0.34,FLICK_DECAY=1.55,FLICK_MAX_STEP_PX=26,FLICK_MAX_STEP_FRAC=0.30,
 SMART_FLICK_ENABLE=true,SMART_FLICK_MIN_CONF=0.62,SMART_FLICK_MIN_TGT_VEL=6,
 SMART_FLICK_MIN_ERR=20,SMART_FLICK_MAX_ERR=150,SMART_FLICK_LEAD_TIME=0.14,
 SMART_FLICK_FLICK_TIME=0.170,SMART_FLICK_HOLD_TIME=0.07,SMART_FLICK_HOLD_SCALE=0.78,
@@ -202,25 +197,26 @@ SMART_FLICK_TRIGGER_CHANCE=0.11,SMART_FLICK_VEL_SMOOTH_TAU=0.075,
 SMART_FLICK_WOBBLE_AMP=0.04,SMART_FLICK_MAX_LEAD_RATIO=0.45,
 SMART_FLICK_ATTACK=0.34,SMART_FLICK_DECAY=1.55,
 FLICK_LOCK_SHARED=true,
-FLICK_PRED_MIN=0.045,FLICK_PRED_MAX=0.105,FLICK_PRED_FRAC=0.35,
+FLICK_PRED_MIN=0.045,FLICK_PRED_MAX=0.100,FLICK_PRED_FRAC=0.32,
 FLICK_WALL_GUARD=true,
-HUMANIZE_ENABLE=true,HUMAN_CURVE_AMP=0.50,HUMAN_CURVE_FREQ=0.48,
-HUMAN_WOBBLE_AMP=0.045,HUMAN_WOBBLE_FREQ=1.9,HUMAN_WOBBLE_RANGE=18,
-HUMAN_SETTLE_ZETA=1.06,HUMAN_MAINTAIN_ZETA=1.12,HUMAN_SETTLE_RANGE=25,
-HUMAN_RESIDUAL_AMP=0.028,HUMAN_RESIDUAL_FREQ=1.4,
+HUMANIZE_ENABLE=true,HUMAN_CURVE_AMP=0.40,HUMAN_CURVE_FREQ=0.42,
+HUMAN_WOBBLE_AMP=0.025,HUMAN_WOBBLE_FREQ=1.6,HUMAN_WOBBLE_RANGE=16,
+HUMAN_SETTLE_ZETA=1.20,HUMAN_MAINTAIN_ZETA=1.26,HUMAN_SETTLE_RANGE=22,
+HUMAN_RESIDUAL_AMP=0.018,HUMAN_RESIDUAL_FREQ=1.2,
 LIVE_TRACK_ENABLE=true,LIVE_TARGET_VEL_THRESH=4,LIVE_SPRING_MIN_VEL=0.05,
-LIVE_DIR_CHANGE_BOOST=1.10,LIVE_DIR_CHANGE_DOT=0.55,LIVE_DIR_CHANGE_TAU=0.20,
+LIVE_DIR_CHANGE_BOOST=1.06,LIVE_DIR_CHANGE_DOT=0.55,LIVE_DIR_CHANGE_TAU=0.22,
 LIVE_DIR_STILL_OM=1.00,LIVE_STILL_TARGET_VEL=8,
-DIR_REACTION_DELAY=0.195,DIR_LOOKAHEAD_ENABLE=true,DIR_LOOKAHEAD_TIME=0.09,
-DIR_LOOKAHEAD_MAX_ERR=32,DIR_LOOKAHEAD_GAIN=0.28,
-PULSE_ENABLE=true,PULSE_MIN=15,PULSE_MAX=44,PULSE_GAIN=0.042,PULSE_FREQ=2.0,
+DIR_REACTION_DELAY=0.200,DIR_LOOKAHEAD_ENABLE=true,DIR_LOOKAHEAD_TIME=0.08,
+DIR_LOOKAHEAD_MAX_ERR=28,DIR_LOOKAHEAD_GAIN=0.22,
+PULSE_ENABLE=true,PULSE_MIN=15,PULSE_MAX=44,PULSE_GAIN=0.035,PULSE_FREQ=2.0,
 PULSE_RAMP=0.130,PULSE_RAMP_JITTER=0.30,PULSE_MAG_JITTER=0.25,
 PULSE_CURVE_ASYM=0.25,PULSE_ATTACK_FRAC=0.34,
-RT_MU=0.132,RT_SIGMA=0.028,RT_TAU=0.040,
+RT_MU=0.130,RT_SIGMA=0.026,RT_TAU=0.038,
 RT_STILL_MULT=1.12,RT_MOVE_MULT=0.88,RT_FIRST_MULT=0.92,
 RT_LAPSE_CHANCE=0.06,RT_LAPSE_MIN=0.05,RT_LAPSE_MAX=0.13,
 RT_MIN=0.068,RT_MAX=0.34,RT_FAR_MULT=1.18,RT_FAR_DIST=220,
-REACT_HARD_STOP=true,REACT_RAMP_T=0.055,
+REACT_HARD_STOP=true,REACT_RAMP_T=0.075,
+STARTUP_SOFT_T=0.22,STARTUP_SOFT_MULT=0.55,
 STILL_MICRO_SCALE=0.0,STILL_VEL_THRESH=3.0,
 QUIET_ENABLE=true,QUIET_ERR=5.5,QUIET_VEL=3.5,QUIET_HOLD=0.10,
 QUIET_TAU_IN=0.05,QUIET_TAU_OUT=0.10,
@@ -228,34 +224,39 @@ JUMP_FREEZE_ENABLE=true,JUMP_FREEZE_WINDOW=2.0,JUMP_FREEZE_VY=12.0,
 JUMP_FREEZE_RISE=0.80,JUMP_FREEZE_LAND=0.60,JUMP_FREEZE_MAX_T=1.30,JUMP_FREEZE_CANCEL=150,
 MANUAL_CUT_START=0.55,MANUAL_CUT_FULL=0.95,MANUAL_CUT_SMOOTH_TAU=0.09,
 MANUAL_CUT_MAX=0.35,CUT_VEL_DAMP_RATE=1.5,
-AIM_DRIFT_AMP_X=0.030,AIM_DRIFT_AMP_Y=0.024,AIM_DRIFT_FREQ=0.34,
-AIM_DRIFT_FREQ_MOD=0.35,AIM_DRIFT_RANGE=20,AIM_DRIFT_NEAR_MULT=0.60,
-IDLE_MICRO_AMP=0.030,IDLE_MICRO_X_SCALE=0.65,IDLE_MICRO_FREQ_BASE=1.35,
-IDLE_MICRO_FREQ_MOD_AMP=0.35,IDLE_MICRO_FREQ_MOD_SPEED=0.22,
-IDLE_MICRO_AMP_MOD_AMP=0.35,IDLE_MICRO_AMP_MOD_SPEED=0.35,IDLE_MICRO_TARGET_RANGE=9,
-BREATH_AMP_Y=0.032,BREATH_AMP_X=0.022,BREATH_AMP_Z=0.026,
-BREATH_FREQ_Y=0.85,BREATH_FREQ_X=0.65,BREATH_FREQ_Z=0.50,
-BREATH_VEL_THRESH=9,BREATH_FREQ_MOD_AMP=0.25,BREATH_NEAR_SCALE=9,
+AIM_DRIFT_AMP_X=0.022,AIM_DRIFT_AMP_Y=0.018,AIM_DRIFT_FREQ=0.30,
+AIM_DRIFT_FREQ_MOD=0.30,AIM_DRIFT_RANGE=20,AIM_DRIFT_NEAR_MULT=0.55,
+IDLE_MICRO_AMP=0.020,IDLE_MICRO_X_SCALE=0.60,IDLE_MICRO_FREQ_BASE=1.20,
+IDLE_MICRO_FREQ_MOD_AMP=0.30,IDLE_MICRO_FREQ_MOD_SPEED=0.20,
+IDLE_MICRO_AMP_MOD_AMP=0.30,IDLE_MICRO_AMP_MOD_SPEED=0.30,IDLE_MICRO_TARGET_RANGE=9,
+BREATH_AMP_Y=0.025,BREATH_AMP_X=0.018,BREATH_AMP_Z=0.020,
+BREATH_FREQ_Y=0.80,BREATH_FREQ_X=0.60,BREATH_FREQ_Z=0.45,
+BREATH_VEL_THRESH=9,BREATH_FREQ_MOD_AMP=0.20,BREATH_NEAR_SCALE=9,
 VERT_UP_OMEGA_MULT=1.00,VERT_DOWN_OMEGA_MULT=0.94,
 VERT_EASE_ENABLE=true,VERT_EASE_FAR_DIST=120,VERT_EASE_NEAR_DIST=6,
 VERT_EASE_FAR_MULT=0.97,VERT_EASE_MID_MULT=1.02,VERT_EASE_NEAR_MULT=0.97,
-VERT_MICRO_AMP=0.024,VERT_MICRO_FREQ_BASE=1.25,VERT_MICRO_FREQ_MOD=0.35,
+VERT_MICRO_AMP=0.016,VERT_MICRO_FREQ_BASE=1.10,VERT_MICRO_FREQ_MOD=0.30,
 VERT_MICRO_RANGE=12,VERT_VELCAP_MULT=0.96,
-TREMOR_AMP=0.026,TREMOR_FREQ=1.35,TREMOR_FREQ_MOD_AMP=0.22,
-TREMOR_AMP_MOD_SPEED=0.5,TREMOR_ACTIVE_RANGE=50,TREMOR_NEAR_SCALE=10,
-SACCADE_AMP=0.22,SACCADE_X_SCALE=0.5,SACCADE_MIN_INTERVAL=0.8,SACCADE_MAX_INTERVAL=2.3,
-SACCADE_DECAY_TAU=0.085,SACCADE_ACTIVE_RANGE=40,SACCADE_CHANCE=0.35,SACCADE_NEAR_SCALE=10,
-NOISE_RATE_VAR=0.38,NOISE_AMP_X=0.0009,NOISE_AMP_Y=0.0008,
-NOISE_SPEED_X=0.32,NOISE_SPEED_Y=0.29,
-JITTER_AMP_X=0.055,JITTER_AMP_Y=0.055,JITTER_FREQ=4.4,
+TREMOR_AMP=0.016,TREMOR_FREQ=1.20,TREMOR_FREQ_MOD_AMP=0.20,
+TREMOR_AMP_MOD_SPEED=0.45,TREMOR_ACTIVE_RANGE=50,TREMOR_NEAR_SCALE=10,
+SACCADE_AMP=0.14,SACCADE_X_SCALE=0.5,SACCADE_MIN_INTERVAL=0.9,SACCADE_MAX_INTERVAL=2.4,
+SACCADE_DECAY_TAU=0.09,SACCADE_ACTIVE_RANGE=40,SACCADE_CHANCE=0.30,SACCADE_NEAR_SCALE=10,
+NOISE_RATE_VAR=0.35,NOISE_AMP_X=0.0006,NOISE_AMP_Y=0.0005,
+NOISE_SPEED_X=0.28,NOISE_SPEED_Y=0.25,
+JITTER_AMP_X=0.035,JITTER_AMP_Y=0.035,JITTER_FREQ=3.5,
 NOISE_VAR_MIN=0.60,NOISE_VAR_MAX=1.40,
+DIST_APPROACH_ENABLE=true,DIST_APPROACH_E0=30.0,DIST_APPROACH_E1=160.0,
+DIST_APPROACH_FAR_MULT=0.55,DIST_APPROACH_VEL_CAP=850.0,
+ARRIVE_SHAPE_ENABLE=true,ARRIVE_SHAPE_RANGE=30.0,ARRIVE_SHAPE_MIN=0.82,
+ANTI_BOUNCE_ENABLE=true,ANTI_BOUNCE_RANGE=12,ANTI_BOUNCE_DOT=-0.50,
+ANTI_BOUNCE_KILL=0.030,ANTI_BOUNCE_CLOSE_RANGE=4,ANTI_BOUNCE_CLOSE_KILL=0.050,
+ANTI_BOUNCE_X_MULT=0.45,ANTI_BOUNCE_Y_MULT=0.45,
+ANTI_BOUNCE_MIN_VEL=35.0,ANTI_BOUNCE_TARGET_MOVING_ONLY=true,
+ANTI_BOUNCE_SMOOTH_IN=0.025,ANTI_BOUNCE_SMOOTH_OUT=0.080,
 PRED_DECAY_TAU=0.45,PRED_SAMPLE_MAX_JUMP=14,PRED_SAMPLE_MAX_VEL=90,
 PRED_TP_RESET_TIME=0.45,PRED_HIST_SAMPLE_MIN_DT=0.004,PRED_VEL_EMA_TAU=0.030,
 AIM_ANCHOR_HEIGHT=0.3,
-ANTI_BOUNCE_ENABLE=true,ANTI_BOUNCE_RANGE=18,ANTI_BOUNCE_DOT=0.02,
-ANTI_BOUNCE_KILL=0.02,ANTI_BOUNCE_CLOSE_RANGE=6,ANTI_BOUNCE_CLOSE_KILL=0.04,
-ANTI_BOUNCE_X_MULT=0.5,ANTI_BOUNCE_Y_MULT=0.5,
-VEL_ERROR_CAP_ENABLE=true,VEL_ERROR_CAP=3.20,VEL_ERROR_CAP_CLOSE=2.80,
+VEL_ERROR_CAP_ENABLE=true,VEL_ERROR_CAP=3.00,VEL_ERROR_CAP_CLOSE=2.60,
 PRED_INERTIA_TAU=0.055,PRED_INERTIA_VAR=0.20,
 PRED_INERTIA_FAST_TAU=0.042,PRED_INERTIA_FAST_VEL=30,
 SWITCH_BLEND_TIME=0.140,
@@ -265,12 +266,12 @@ PRED_DIR_CONSISTENCY_TAU=0.20,PRED_CONSISTENCY_MIN=0.55,
 PRED_VARIANCE_MAX=6,PRED_VAR_MIN=0.85,PRED_VAR_MAX=1.15,
 PRED_CONFIDENCE_MIN=0.55,PRED_CONFIDENCE_SMOOTH_TAU=0.16,
 PRED_CONFIDENCE_VAR_PENALTY=8,PRED_CONFIDENCE_CONSIST_PENALTY=1.2,PRED_CONFIDENCE_DIRCHANGE_PENALTY=0.45,
-PRED_CLOSE_ENABLE=true,PRED_CLOSE_NEAR=70,PRED_CLOSE_FAR=170,PRED_CLOSE_MIN_SCALE=0.35,
+PRED_CLOSE_ENABLE=true,PRED_CLOSE_NEAR=70,PRED_CLOSE_FAR=170,PRED_CLOSE_MIN_SCALE=0.40,
 PRED_Y_ENABLE=true,PRED_Y_JUMP_DETECT_VEL=15,PRED_Y_APEX_RATIO=0.35,PRED_Y_SMOOTH_TAU=0.09,
-HITBOX_SUBZONE_ENABLE=true,HITBOX_SUBZONE_RATIO=0.55,
-HITBOX_SUBZONE_CHANGE_MIN=1.30,HITBOX_SUBZONE_CHANGE_MAX=3.00,
-SPEED_SOFT_KNEE=1500,SPEED_SOFT_CAP=3200,SPEED_HARD_CAP=5000,SPEED_SOFT_STR=0.07,
-ERRCAP_FACTOR=2.60,ERRCAP_MIN=18,ERRCAP_CLOSE_RANGE=16,ERRCAP_CLOSE_FACTOR=2.30,
+HITBOX_SUBZONE_ENABLE=true,HITBOX_SUBZONE_RATIO=0.50,
+HITBOX_SUBZONE_CHANGE_MIN=1.40,HITBOX_SUBZONE_CHANGE_MAX=3.20,
+SPEED_SOFT_KNEE=1500,SPEED_SOFT_CAP=3200,SPEED_HARD_CAP=4700,SPEED_SOFT_STR=0.07,
+ERRCAP_FACTOR=2.50,ERRCAP_MIN=16,ERRCAP_CLOSE_RANGE=16,ERRCAP_CLOSE_FACTOR=2.20,
 TP_DETECT=true,TP_JUMP_STUDS=20,TP_ASSIST_REDUCE=0.55,TP_TAU=0.35,TP_VEL_THRESH=100,
 MANUAL_DEADZONE=25,MANUAL_FULL_SPEED=140,MANUAL_MAX_INFLUENCE=1.0,
 MANUAL_TAU_IN=0.07,MANUAL_TAU_OUT=0.15,MANUAL_HOLD_TIME=0.08,
@@ -285,13 +286,18 @@ ANTI_ALWAYS_ON=true,ANTI_PX_GAIN=6.0,ANTI_PX_MAX=3.0,
 SOFT_RELEASE_ENABLE=true,SOFT_RELEASE_START=280,SOFT_RELEASE_FULL=750,
 SOFT_RELEASE_MAX=0.16,SOFT_RELEASE_ATTACK=0.03,SOFT_RELEASE_DECAY=0.15,
 RELEASE_MAX_PIXELS=26,
-AIM_SMOOTH_ENABLE=true,AIM_SMOOTH_TAU=0.055,
+AIM_SMOOTH_ENABLE=true,AIM_SMOOTH_TAU=0.060,
 REACTION_RAMP_ENABLE=true,ACQUIRE_ENVELOPE_ENABLE=true,
 ACQUIRE_ENVELOPE_TIME=0.10,ACQUIRE_ENVELOPE_CURVE=1.10,ACQUIRE_ENVELOPE_MIN=0.40,
 ACQUIRE_BLEND_TIME=0.02,
 SMART_SWITCH_ENABLE=true,SMART_SWITCH_NEAR_SCREEN=220,
 SMART_SWITCH_NEAR_BLEND=0.150,SMART_SWITCH_FAR_BLEND=0.130,
 SMART_SWITCH_PRESERVE_VEL=0.90,
+PER_ACQ_SPEED_MIN=0.88,PER_ACQ_SPEED_MAX=1.22,
+SETTLE_BIAS_MAX=2.0,SETTLE_BIAS_WANDER_TAU=0.95,SETTLE_BIAS_WANDER_AMP=1.1,
+DIR_REACT_ENABLE=true,DIR_REACT_DOT=0.45,DIR_REACT_MIN_STABLE=0.14,
+DIR_REACT_MU=0.085,DIR_REACT_SIGMA=0.022,DIR_REACT_TAU=0.030,
+DIR_REACT_PULL=0.35,
 }
 local st={
 on=true,holding=false,m1=false,m2=false,toggleCooldown=false,
@@ -300,15 +306,18 @@ lockAge=0,targetWorldD=9999,lastSwitchTime=0,switchBlendTimer=0,
 lastTargetValidTime=0,lastTargetVisibleTime=0,
 switchFromX=0,switchFromY=0,switchBlend=1,switchBlendDuration=0.14,switchIsNear=false,
 acquireBlend=1,acquireBlendFromX=0,acquireBlendFromY=0,
-reactDelayCurrent=0.14,reactDelayRolled=false,
+reactDelayCurrent=0.14,reactDelayRolled=false,trackStartTime=0,
 ovsPhase="none",ovsT=0,ovsDur=0.05,ovsMag=0,ovsDirX=0,ovsDirY=0,
 ovsBiasX=0,ovsBiasY=0,ovsCd=0,ovsPeak=0,
 effVelX=0,effVelY=0,
-zoneCur=0.30,zoneTgt=0.30,zoneVel=0,zoneHold=0,zoneBase=0.30,
+speedRoll=1.0,_seenChar=nil,
+settleBiasX=0,settleBiasY=0,settleBiasTX=0,settleBiasTY=0,settleBiasT=0,
+dirReactT=0,prevTgtDirX=0,prevTgtDirZ=0,prevTgtDirSet=false,tgtDirStableT=0,
+zoneCur=0.30,zoneTgt=0.30,zoneVel=0,
 latCur=0,latTgt=0,latVel=0,
 hbCurX=0,hbCurY=0,hbTgtX=0,hbTgtY=0,hbVelX=0,hbVelY=0,hbTimer=0,
-flickTimer=0,flickDirX=0,flickDirY=0,flickMag=0,flickCooldown=0,flickPhaseSeed=rnd()*100,
-flickDX=0,flickDY=0,flickPrev=0,flickDur=0.14,flickA=0.32,flickDp=1.60,
+flickTimer=0,flickCooldown=0,flickPhaseSeed=rnd()*100,
+flickDX=0,flickDY=0,flickPrev=0,flickDur=0.14,flickA=0.34,flickDp=1.55,
 userYankTimer=0,prevUserDirX=0,prevUserDirY=0,prevUserDirInit=false,userMoveInf=0,
 aimPointVisible=true,aimPointNotVisibleSince=0,aimDynamicY=nil,aimBodyFloor=nil,aimBodyCeil=nil,
 pulseTimer=0,pulseTimerNext=0,pulseRampCurrent=0,
@@ -329,7 +338,7 @@ predVelSmoothX=0,predVelSmoothZ=0,predConfidence=1.0,
 speedModT=rnd()*100,zetaModT=rnd()*100,
 doubleTapTimer=0.7,doubleTapX=0,doubleTapY=0,
 gaitPhase=0,gaitPeriod=0.35,gaitMul=1.0,
-microPauseTimer=0.8,microPauseHold=0,microPauseScale=1.0,
+microPauseScale=1.0,
 predVelYSmooth=0,predYSmooth=0,targetAirborne=false,
 jumpActive=false,jumpPeakYVel=0,jumpApexDetected=false,
 jumpFrozen=false,jumpFreezeT=0,floorY=nil,floorRootY=nil,jumpPeakY=nil,
@@ -340,7 +349,7 @@ noiseT=rnd()*100,breathT=rnd()*100,idleMicroT=rnd()*100,tremorT=rnd()*100,
 saccadeTimer=0.4,saccadeX=0,saccadeY=0,vertMicroT=rnd()*100,aimDriftT=rnd()*100,
 accumX=0,accumY=0,lastSentY=0,
 springVX=0,springVY=0,springOmega=0,springVsX=0,springVsY=0,springVsInit=false,
-zetaSmooth=1.00,recoilOffsetY=0,antiPxY=0,
+zetaSmooth=1.15,recoilOffsetY=0,antiPxY=0,abSmooth=1,
 npcCache={},npcCacheT=0,lostFade=0,lostTimer=0,
 recoilSignal=0,aimPointPart=nil,manualInf=0,manualDownInf=0,
 lastTargetVelMag=0,mouseSpeedSmooth=0,mouseDeltaX=0,mouseDeltaY=0,
@@ -362,7 +371,7 @@ flickWindup=0,yankSmooth=1,predLearn=1,predLog={},ffVelX=0,ffVelZ=0,
 looseT=rnd()*100,steerSm=0,airTShift=0,
 evState="in",evTimer=0,evRetries=0,evFlickT=0,evDX=0,evDY=0,
 evTx=0.1,evTy=0.1,evPX=0,evArc=0,evPArc=0,evPerpX=0,evPerpY=0,
-evForce=false,evForceRT=0.05,zoneN=0,evA=0.30,evDp=1.65,
+evForce=false,evForceRT=0.05,zoneN=0,evA=0.32,evDp=1.65,
 kinInit=false,kinX=0,kinY=0,kinZ=0,kinVX=0,kinVY=0,kinVZ=0,
 kinLastT=0,kinLastPos=nil,kinAx=0,kinAz=0,flowAX=0,flowAY=0,pendChar=nil,pendT=0,
 }
@@ -913,38 +922,6 @@ local function clearOvershoot()
   st.ovsPhase="none"; st.ovsT=0; st.ovsMag=0
   st.ovsBiasX=0; st.ovsBiasY=0; st.ovsPeak=0
 end
-local function resetZoneGlide(char)
-  local s=getAimState(char)
-  st.zoneBase=s.base
-  st.zoneCur=clamp(s.base,C.AIM_ZONE_HARD_MIN,C.AIM_ZONE_HARD_MAX)
-  st.zoneTgt=st.zoneCur; st.zoneVel=0
-  st.zoneHold=rRange(C.AIM_ZONE_HOLD_MIN,C.AIM_ZONE_HOLD_MAX)
-  st.latCur=0; st.latTgt=0; st.latVel=0
-  st.hbCurX=0; st.hbCurY=0; st.hbTgtX=0; st.hbTgtY=0
-  st.hbVelX=0; st.hbVelY=0
-  st.hbTimer=rRange(C.HITBOX_SUBZONE_CHANGE_MIN,C.HITBOX_SUBZONE_CHANGE_MAX)
-end
-local function updateZoneGlide(char,dt)
-  local s=getAimState(char)
-  local settled=math.abs(st.zoneCur-st.zoneTgt)<C.AIM_ZONE_SETTLE
-    and math.abs(st.latCur-st.latTgt)<C.AIM_LAT_SETTLE
-  if settled and st.quiet<0.6 then
-    st.zoneHold=st.zoneHold-dt
-    if st.zoneHold<=0 then
-      st.zoneHold=rRange(C.AIM_ZONE_HOLD_MIN,C.AIM_ZONE_HOLD_MAX)
-      local far=rnd()<C.AIM_ZONE_FAR_CHANCE
-      local dev=far and C.AIM_ZONE_FAR_DEV or C.AIM_ZONE_DEV
-      local latDev=far and C.AIM_LAT_FAR_DEV or C.AIM_LAT_DEV
-      st.zoneTgt=clamp(s.base+rRange(-dev,dev),C.AIM_ZONE_HARD_MIN,C.AIM_ZONE_HARD_MAX)
-      st.latTgt=clamp(rRange(-latDev,latDev),-C.AIM_LAT_HARD_MAX,C.AIM_LAT_HARD_MAX)
-    end
-  end
-  local glideMul=1+st.quiet*1.6
-  st.zoneCur,st.zoneVel=smoothDamp(st.zoneCur,st.zoneTgt,st.zoneVel,
-    C.AIM_ZONE_GLIDE_T*glideMul,C.AIM_ZONE_MAX_SPEED,dt)
-  st.latCur,st.latVel=smoothDamp(st.latCur,st.latTgt,st.latVel,
-    C.AIM_LAT_GLIDE_T*glideMul,C.AIM_LAT_MAX_SPEED,dt)
-end
 local function updateHitboxGlide(dt)
   if not C.HITBOX_SUBZONE_ENABLE then
     st.hbCurX,st.hbCurY=0,0
@@ -990,7 +967,12 @@ local function computeAimY(char,cursor,dt,commit)
   local s=getAimState(char)
   if commit then
     s.noiseT=s.noiseT+dt*(1+n1(s.noiseT*0.11,s.seed+7)*C.NOISE_RATE_VAR)
-    updateZoneGlide(char,dt)
+    local wanderT=s.noiseT*C.AIM_WANDER_SPEED
+    local tTgt=clamp(s.base+fbm1(wanderT,400+s.seed,3)*C.AIM_WANDER_AMP,C.AIM_ZONE_HARD_MIN,C.AIM_ZONE_HARD_MAX)
+    local latTgt=clamp(fbm1(s.noiseT*C.AIM_WANDER_LAT_SPEED,410+s.seed,2)*C.AIM_WANDER_LAT_AMP,-C.AIM_LAT_HARD_MAX,C.AIM_LAT_HARD_MAX)
+    local gm=1+st.quiet*1.6
+    st.zoneCur,st.zoneVel=smoothDamp(st.zoneCur,tTgt,st.zoneVel,C.AIM_WANDER_TAU*gm,C.AIM_WANDER_AMP*2.5,dt)
+    st.latCur,st.latVel=smoothDamp(st.latCur,latTgt,st.latVel,C.AIM_WANDER_TAU*gm*1.1,C.AIM_WANDER_LAT_AMP*2.0,dt)
   end
   local topY=stableHeadY(char,root,s,dt)+C.AIM_HEAD_OFFSET_Y
   local botY=root.Position.Y+C.AIM_FOOT_OFFSET_Y
@@ -1171,9 +1153,14 @@ local function acquireTarget(chosen,wasExisting,isNearSwitch,cursor)
   st.aimDynamicY=nil; st.aimBodyFloor=nil; st.aimBodyCeil=nil
   st.quiet=0; st.quietT=0; st.phantomT=0
   st.effVelX=0; st.effVelY=0
+  st.trackStartTime=0
+  st.abSmooth=1
   clearOvershoot(); st.ovsCd=0
   aimStates[chosen.char]=nil
-  resetZoneGlide(chosen.char)
+  st.zoneCur=0.30; st.zoneTgt=0.30; st.zoneVel=0
+  st.latCur=0; st.latTgt=0; st.latVel=0
+  st.hbCurX=0; st.hbCurY=0; st.hbTgtX=0; st.hbTgtY=0; st.hbVelX=0; st.hbVelY=0
+  st.hbTimer=rRange(C.HITBOX_SUBZONE_CHANGE_MIN,C.HITBOX_SUBZONE_CHANGE_MAX)
   st.lastTargetDirX=0; st.lastTargetDirZ=0; st.lastTargetDirSet=false
   st.liveDirBoost=0; st.liveStillFactor=0
   st.dirChangePending=false; st.frozenDirValidUntil=0
@@ -1188,8 +1175,7 @@ local function acquireTarget(chosen,wasExisting,isNearSwitch,cursor)
   st.smartFlickActive=false; st.smartFlickPhaseSeed=rnd()*100; st.smartFlickPrev=0
   st.smlScreenVelInit=false; st.smlTargetScreenVelX=0; st.smlTargetScreenVelY=0
   st.gaitPhase=0; st.gaitPeriod=rRange(C.GAIT_PERIOD_MIN,C.GAIT_PERIOD_MAX)
-  st.microPauseTimer=rRange(C.MICRO_PAUSE_TIMER_MIN,C.MICRO_PAUSE_TIMER_MAX)
-  st.microPauseHold=0; st.microPauseScale=1.0
+  st.microPauseScale=1.0
   st.intentPrev=0; st.airFlickPrev=0
   clearJumpFreeze()
   rerollAll()
@@ -1221,6 +1207,7 @@ local function dropTarget()
   st.aimDynamicY=nil; st.aimSmoothLocal=nil; st.aimFallbackPos=nil
   st.aimBodyFloor=nil; st.aimBodyCeil=nil
   st.quiet=0; st.quietT=0; st.phantomT=0
+  st.abSmooth=1
   clearOvershoot()
   clearJumpFreeze()
 end
@@ -1495,8 +1482,8 @@ local function updateVelocityInertia(vel,dt)
   local fft=(vmag<ffm) and C.FF_VEL_TAU_DOWN or C.FF_VEL_TAU
   st.ffVelX=expDecay(st.ffVelX,sx,fft,dt)
   st.ffVelZ=expDecay(st.ffVelZ,sz,fft,dt)
-  local vX,vZ=sx-st.predVelSmoothX,sz-st.predVelSmoothZ
-  st.predVarSmooth=expDecay(st.predVarSmooth,math.sqrt(vX*vX+vZ*vZ),0.10,dt)
+  local varX,varZ=sx-st.predVelSmoothX,sz-st.predVelSmoothZ
+  st.predVarSmooth=expDecay(st.predVarSmooth,math.sqrt(varX*varX+varZ*varZ),0.10,dt)
   st.lastTargetVelMag=math.sqrt(st.predVelSmoothX*st.predVelSmoothX+st.predVelSmoothZ*st.predVelSmoothZ)
 end
 local function computeYPredict(dt)
@@ -1729,18 +1716,7 @@ local function updateGait(dt)
 end
 local function updateMicroPause(dt)
   if not C.MICRO_PAUSE_ENABLE then st.microPauseScale=1.0 return end
-  if st.microPauseHold>0 then
-    st.microPauseHold=st.microPauseHold-dt
-    st.microPauseScale=expDecay(st.microPauseScale,C.MICRO_PAUSE_SCALE,0.020,dt)
-    if st.microPauseHold<=0 then st.microPauseTimer=rRange(C.MICRO_PAUSE_TIMER_MIN,C.MICRO_PAUSE_TIMER_MAX) end
-  else
-    st.microPauseTimer=st.microPauseTimer-dt
-    if st.microPauseTimer<=0 then
-      if rnd()<C.MICRO_PAUSE_CHANCE then st.microPauseHold=rRange(C.MICRO_PAUSE_HOLD_MIN,C.MICRO_PAUSE_HOLD_MAX)
-      else st.microPauseTimer=rRange(0.30,0.70) end
-    end
-    st.microPauseScale=expDecay(st.microPauseScale,1.0,0.080,dt)
-  end
+  st.microPauseScale=expDecay(st.microPauseScale,1.0,0.080,dt)
 end
 local function updateSmartFlickScreenVel(dt)
   if not st.targetChar or not st.targetChar.Parent then st.smlScreenVelInit=false return end
@@ -1808,22 +1784,23 @@ local function updateOvershoot(dt,errX,errY,eMag)
     return 0,0
   end
   if st.ovsCd>0 then st.ovsCd=st.ovsCd-dt end
+  if st.trackStartTime>0 and (clock()-st.trackStartTime)<C.OVS_STARTUP_GATE then
+    return st.ovsBiasX,st.ovsBiasY
+  end
   local evx,evy=st.effVelX,st.effVelY
   local spd=vlen(evx,evy)
   if st.ovsPhase=="none" then
     if st.ovsCd<=0 and eMag<C.OVS_TRIGGER_ERR and eMag>1.2 and spd>C.OVS_MIN_SPEED
-      and st.userMoveInf<0.30 and st.ovsCd<=0 then
+      and st.userMoveInf<0.30 then
       local nx,ny=evx/spd,evy/spd
       local enx,eny=errX/eMag,errY/eMag
       local along=nx*enx+ny*eny
       if along>C.OVS_ALONG_DOT then
         local mag=clamp(spd*C.OVS_LEAD_TIME,C.OVS_MIN_PX,C.OVS_MAX_PX)
         mag=math.min(mag,eMag*C.OVS_MAX_RATIO+2.0)
-        st.ovsMag=mag
-        st.ovsPeak=mag
+        st.ovsMag=mag; st.ovsPeak=mag
         st.ovsDirX,st.ovsDirY=nx,ny
-        st.ovsPhase="push"
-        st.ovsT=0
+        st.ovsPhase="push"; st.ovsT=0
         st.ovsDur=C.OVS_PUSH_T*rRange(1-C.OVS_PUSH_JITTER,1+C.OVS_PUSH_JITTER)
         st.ovsCd=C.OVS_COOLDOWN
       end
@@ -2167,8 +2144,8 @@ local function evUpdate(dt,vffx,vffy,axisMulX,axisMulY)
         end
         local landF=C.EV_LAND_FRAC+rRange(-C.EV_LAND_JITTER,C.EV_LAND_JITTER)
         local ldx,ldy=flickLead(eMag)
-        local dx=(ex+ldx+vffx*0.45*T)*landF
-        local dy=(ey+ldy+vffy*0.45*T)*landF
+        local dx=(ex+ldx+vffx*0.40*T)*landF
+        local dy=(ey+ldy+vffy*0.40*T)*landF
         if st.jumpFrozen and dy<0 then dy=dy*0.05 end
         st.evDX,st.evDY=dx,dy
         st.evTx,st.evTy=T/axisMulX,T/axisMulY
@@ -2202,7 +2179,15 @@ local function solveMovement(cursor,aimX,aimY,dt)
     clearOvershoot()
     st.lastErrX=aimX-cursor.X; st.lastErrY=aimY-cursor.Y
     st.effVelX,st.effVelY=0,0
+    st.trackStartTime=clock()
+    st.abSmooth=1
     return 0,0
+  end
+  if st.trackStartTime==0 then st.trackStartTime=clock() end
+  local startupSoft=1.0
+  local sinceTrack=clock()-st.trackStartTime
+  if sinceTrack<C.STARTUP_SOFT_T then
+    startupSoft=lerp(C.STARTUP_SOFT_MULT,1.0,smoothstep(0,C.STARTUP_SOFT_T,sinceTrack))
   end
   local reactRamp=1.0
   if C.REACTION_RAMP_ENABLE then
@@ -2214,6 +2199,50 @@ local function solveMovement(cursor,aimX,aimY,dt)
   if C.ACQUIRE_ENVELOPE_ENABLE and C.ACQUIRE_ENVELOPE_TIME>0 then
     local t=clamp(st.acquireEnvT/C.ACQUIRE_ENVELOPE_TIME,0,1)
     acqEnv=C.ACQUIRE_ENVELOPE_MIN+(1-C.ACQUIRE_ENVELOPE_MIN)*(t^C.ACQUIRE_ENVELOPE_CURVE)
+  end
+  if st.targetChar~=st._seenChar then
+    st._seenChar=st.targetChar
+    st.speedRoll=rRange(C.PER_ACQ_SPEED_MIN,C.PER_ACQ_SPEED_MAX)
+    st.settleBiasTX=rRange(-C.SETTLE_BIAS_MAX,C.SETTLE_BIAS_MAX)
+    st.settleBiasTY=rRange(-C.SETTLE_BIAS_MAX,C.SETTLE_BIAS_MAX)*0.7
+    st.settleBiasX=st.settleBiasTX
+    st.settleBiasY=st.settleBiasTY
+    st.settleBiasT=rRange(0.8,2.0)
+    st.dirReactT=0
+    st.prevTgtDirSet=false
+    st.tgtDirStableT=0
+  end
+  st.settleBiasT=st.settleBiasT-dt
+  if st.settleBiasT<=0 then
+    st.settleBiasT=rRange(0.8,2.0)
+    st.settleBiasTX=rRange(-C.SETTLE_BIAS_MAX,C.SETTLE_BIAS_MAX)
+    st.settleBiasTY=rRange(-C.SETTLE_BIAS_MAX,C.SETTLE_BIAS_MAX)*0.7
+  end
+  st.settleBiasX=expDecay(st.settleBiasX,st.settleBiasTX,C.SETTLE_BIAS_WANDER_TAU,dt)
+  st.settleBiasY=expDecay(st.settleBiasY,st.settleBiasTY,C.SETTLE_BIAS_WANDER_TAU,dt)
+  aimX=aimX+st.settleBiasX
+  aimY=aimY+st.settleBiasY
+  if C.DIR_REACT_ENABLE then
+    local tvX,tvZ=st.predVelSmoothX or 0,st.predVelSmoothZ or 0
+    local tvMag=math.sqrt(tvX*tvX+tvZ*tvZ)
+    if tvMag>2.0 then
+      local ndx,ndz=tvX/tvMag,tvZ/tvMag
+      if st.prevTgtDirSet then
+        local dot=ndx*st.prevTgtDirX+ndz*st.prevTgtDirZ
+        if dot>0.85 then st.tgtDirStableT=st.tgtDirStableT+dt
+        else st.tgtDirStableT=0 end
+        if dot<C.DIR_REACT_DOT and st.tgtDirStableT>=C.DIR_REACT_MIN_STABLE and st.dirReactT<=0 then
+          st.dirReactT=humanRT(C.DIR_REACT_MU,C.DIR_REACT_SIGMA,C.DIR_REACT_TAU,1.0)
+          st.tgtDirStableT=0
+        end
+      end
+      st.prevTgtDirX,st.prevTgtDirZ,st.prevTgtDirSet=ndx,ndz,true
+    end
+    if st.dirReactT>0 then st.dirReactT=st.dirReactT-dt end
+  end
+  local dirReactGate=1.0
+  if C.DIR_REACT_ENABLE and st.dirReactT>0 then
+    dirReactGate=C.DIR_REACT_PULL+(1-C.DIR_REACT_PULL)*smoothstep(0,0.06,0.06-st.dirReactT)
   end
   local rawErrX,rawErrY=aimX-cursor.X,aimY-cursor.Y
   local rawMag=vlen(rawErrX,rawErrY)
@@ -2335,7 +2364,7 @@ local function solveMovement(cursor,aimX,aimY,dt)
       local ix,iy,np,s=impEmit(st.flickDX,st.flickDY,st.flickPrev,p,st.flickA,st.flickDp,cap)
       st.flickPrev=np
       if s<1 then st.flickTimer=st.flickTimer+dt*(1-s) end
-      local wob=math.sin(p*math.rad(360)*1.1+st.flickPhaseSeed)*C.FLICK_WOBBLE_AMP
+      local wob=math.sin(p*math.rad(360)*0.9+st.flickPhaseSeed)*C.FLICK_WOBBLE_AMP
       flickX,flickY=rotate2D(ix,iy,wob)
       if st.flickTimer<=0 and st.flickPrev>=0.995 then st.flickTimer=0 end
     end
@@ -2391,10 +2420,15 @@ local function solveMovement(cursor,aimX,aimY,dt)
       if st.pulseTimer<=0 and st.pulsePrev>=0.995 then st.pulseTimer=0 end
     end
   end
-  local totalRamp=reactRamp*acqEnv
+  local totalRamp=reactRamp*acqEnv*startupSoft
   if totalRamp<1 then
     errorX,errorY=errorX*totalRamp,errorY*totalRamp
     eMag=vlen(errorX,errorY)
+  end
+  local distApproach=1.0
+  if C.DIST_APPROACH_ENABLE then
+    local farT=smoothstep(C.DIST_APPROACH_E0,C.DIST_APPROACH_E1,eMag)
+    distApproach=lerp(1.0,C.DIST_APPROACH_FAR_MULT,farT)
   end
   local liveOmegaBoost=1.0
   if C.LIVE_TRACK_ENABLE then
@@ -2423,24 +2457,25 @@ local function solveMovement(cursor,aimX,aimY,dt)
     pb=1+clamp(1-(eMag/C.PROXIMITY_BOOST_RANGE),0,1)*C.PROXIMITY_BOOST_AMT
   end
   local totalBoost=math.min(liveOmegaBoost*speedMod*(st.gaitMul or 1)*(st.microPauseScale or 1)*tsb*pb,C.TOTAL_BOOST_CAP)
-  st.springOmega=math.max(expDecay(st.springOmega,(1/C.SPRING_TAU)*totalBoost,C.SPRING_OMEGA_SMOOTH,dt),0.01)
+  st.springOmega=math.max(expDecay(st.springOmega,(1/C.SPRING_TAU)*totalBoost*st.speedRoll*distApproach,C.SPRING_OMEGA_SMOOTH,dt),0.01)
   local om=st.springOmega*axisMulX
-  if C.CLOSE_SNAP_ENABLE and eMag<C.CLOSE_SNAP_RANGE and eMag>0.1 then
-    local tc=1-(eMag/C.CLOSE_SNAP_RANGE)
-    tc=tc*tc*(3-2*tc)
-    om=om*(1+(C.CLOSE_SNAP_OM_MULT-1)*tc)
-  end
   local settleT=clamp(1-eMag/C.HUMAN_SETTLE_RANGE,0,1)
   st.phaseSettle=settleT*settleT*(3-2*settleT)
   local zetaBase=C.HUMANIZE_ENABLE and lerp(C.HUMAN_SETTLE_ZETA,C.HUMAN_MAINTAIN_ZETA,st.phaseSettle) or C.SPRING_ZETA
   st.zetaModT=st.zetaModT+dt
   zetaBase=zetaBase+n1(st.zetaModT*C.SPRING_ZETA_MOD_FREQ,301)*C.SPRING_ZETA_MOD_AMP
   local zt=clamp(1-eMag/C.CLOSE_ZETA_RANGE,0,1)
-  st.zetaSmooth=expDecay(st.zetaSmooth,zetaBase+C.CLOSE_ZETA_BOOST*zt*zt*(3-2*zt),C.ZETA_SMOOTH_TAU,dt)
+  local zetaTarget=zetaBase+C.CLOSE_ZETA_BOOST*zt*zt*(3-2*zt)
+  local targetStillZ=(st.lastTargetVelMag or 0)<C.STILL_VEL_THRESH_ZETA
+  if targetStillZ then
+    local zts=clamp(1-eMag/C.STILL_ZETA_RANGE,0,1)
+    zetaTarget=zetaTarget+C.STILL_ZETA_BOOST*zts*zts*(3-2*zts)
+  end
+  st.zetaSmooth=expDecay(st.zetaSmooth,zetaTarget,C.ZETA_SMOOTH_TAU,dt)
   if st.ovsPhase=="push" or st.ovsPhase=="hold" then
-    st.zetaSmooth=math.min(st.zetaSmooth,0.92)
+    st.zetaSmooth=math.min(st.zetaSmooth,0.95)
   elseif st.ovsPhase=="return" then
-    st.zetaSmooth=math.max(st.zetaSmooth,1.16)
+    st.zetaSmooth=math.max(st.zetaSmooth,1.20)
   end
   local vertOmegaMult=(errorY<0) and C.VERT_UP_OMEGA_MULT or C.VERT_DOWN_OMEGA_MULT
   local vertEaseMult=1.0
@@ -2473,12 +2508,21 @@ local function solveMovement(cursor,aimX,aimY,dt)
   end
   local vmax=C.FLOW_VMAX
   if st.ovsPhase=="return" then vmax=vmax*C.OVS_RETURN_VEL_MULT end
+  if C.DIST_APPROACH_ENABLE and eMag>C.DIST_APPROACH_E0 then
+    local distCap=lerp(vmax,C.DIST_APPROACH_VEL_CAP,smoothstep(C.DIST_APPROACH_E0,C.DIST_APPROACH_E1,eMag))
+    vmax=math.min(vmax,distCap)
+  end
   local function flowVel(err,K,vff)
     local ae=math.abs(err)
+    local shape=1
+    if C.ARRIVE_SHAPE_ENABLE and ae<C.ARRIVE_SHAPE_RANGE then
+      shape=lerp(C.ARRIVE_SHAPE_MIN,1.0,ae/C.ARRIVE_SHAPE_RANGE)
+    end
     local vcap=math.sqrt(2*aLim*C.FLOW_BRAKE*ae)
-    return clamp(sign(err)*math.min(K*ae,vcap)+vff,-vmax,vmax)
+    return clamp(sign(err)*math.min(K*ae*shape,vcap)+vff,-vmax,vmax)
   end
   local pullGate,ffGate,evfx,evfy=evUpdate(dt,vffx,vffy,axisMulX,axisMulY)
+  pullGate=pullGate*dirReactGate
   local vdx=flowVel(errorX,Kx*pullGate,vffx*ffGate)
   local vdy=flowVel(errorY,Ky*pullGate,vffy*ffGate)
   local jk=1-math.exp(-dt/C.FLOW_JERK_TAU)
@@ -2486,19 +2530,28 @@ local function solveMovement(cursor,aimX,aimY,dt)
   st.flowAY=st.flowAY+(clamp((vdy-st.springVY)/C.FLOW_VTAU,-aLim,aLim)-st.flowAY)*jk
   st.springVX=st.springVX+st.flowAX*dt
   st.springVY=st.springVY+st.flowAY*dt
-  if C.ANTI_BOUNCE_ENABLE and eMag>0.001 and eMag<C.ANTI_BOUNCE_RANGE and st.ovsPhase=="none" then
+  local abTarget=1
+  if C.ANTI_BOUNCE_ENABLE and st.ovsPhase=="none" and eMag>0.001 and eMag<C.ANTI_BOUNCE_RANGE then
+    local tgtMov=(not C.ANTI_BOUNCE_TARGET_MOVING_ONLY) or (st.lastTargetVelMag or 0)>=C.STILL_VEL_THRESH_ZETA
     local vMag=vlen(st.springVX,st.springVY)
-    if vMag>0.001 then
+    if tgtMov and vMag>C.ANTI_BOUNCE_MIN_VEL then
       local dot=(st.springVX*errorX+st.springVY*errorY)/(vMag*eMag)
       if dot<C.ANTI_BOUNCE_DOT then
+        local strength=clamp((C.ANTI_BOUNCE_DOT-dot)/0.5,0,1)
         local t=clamp(eMag/C.ANTI_BOUNCE_CLOSE_RANGE,0,1)
-        local kill=lerp(C.ANTI_BOUNCE_CLOSE_KILL,C.ANTI_BOUNCE_KILL,t*t*(3-2*t))
-        local kxm=math.max(1-kill*C.ANTI_BOUNCE_X_MULT,0)
-        local kym=math.max(1-kill*C.ANTI_BOUNCE_Y_MULT,0)
-        st.springVX,st.springVY=st.springVX*kxm,st.springVY*kym
-        st.springVsX,st.springVsY=st.springVsX*kxm,st.springVsY*kym
+        local kill=lerp(C.ANTI_BOUNCE_CLOSE_KILL,C.ANTI_BOUNCE_KILL,t*t*(3-2*t))*strength
+        abTarget=1-kill
       end
     end
+  end
+  st.abSmooth=expDecay(st.abSmooth,abTarget,abTarget<st.abSmooth and C.ANTI_BOUNCE_SMOOTH_IN or C.ANTI_BOUNCE_SMOOTH_OUT,dt)
+  if st.abSmooth<0.999 then
+    local kxm=lerp(1,st.abSmooth,C.ANTI_BOUNCE_X_MULT)
+    local kym=lerp(1,st.abSmooth,C.ANTI_BOUNCE_Y_MULT)
+    st.springVX=st.springVX*kxm
+    st.springVY=st.springVY*kym
+    st.springVsX=st.springVsX*kxm
+    st.springVsY=st.springVsY*kym
   end
   do
     local sup=math.max(st.userMoveInf,manualCut)
@@ -2604,6 +2657,11 @@ local function solveMovement(cursor,aimX,aimY,dt)
     +n1(st.noiseT*C.JITTER_FREQ,40)*C.JITTER_AMP_X*nv*jScale
   fy=fy+n1(st.noiseT*C.NOISE_SPEED_Y*10,6)*C.NOISE_AMP_Y*nv*microScale
     +n1(st.noiseT*C.JITTER_FREQ,41)*C.JITTER_AMP_Y*nv*jScale
+  if C.DEADZONE_ENABLE and eMag<C.DEADZONE_RADIUS then
+    local t=eMag/math.max(C.DEADZONE_RADIUS,0.001)
+    local sc=lerp(C.DEADZONE_MIN_SCALE,1.0,t*t*(3-2*t))
+    fx,fy=fx*sc,fy*sc
+  end
   do
     local u=clamp(eMag/math.max(C.CLOSE_SOFT_RADIUS,0.001),0,1)
     u=(u*u*(3-2*u))^C.CLOSE_SOFT_POWER
@@ -2683,6 +2741,7 @@ local function handleLostTarget(dt)
   st.tpActive=expDecay(st.tpActive,0,C.TP_TAU,dt)
   st.lostFade=expDecay(st.lostFade,0,0.12,dt)
   st.effVelX,st.effVelY=0,0
+  st.abSmooth=1
   clearOvershoot()
   local fs=st.lostFade*st.lostFade
   local fx,fy=st.springVsX*dt*fs,st.springVsY*dt*fs
@@ -2711,6 +2770,8 @@ local function handleLostTarget(dt)
     st.aimDynamicY=nil
     st.aimBodyFloor,st.aimBodyCeil=nil,nil
     st.quiet,st.quietT,st.phantomT=0,0,0
+    st.trackStartTime=0
+    st.abSmooth=1
     clearJumpFreeze()
     fx,fy=0,0
   end
@@ -2734,7 +2795,6 @@ local function releaseAll(dt)
   st.flickPrev,st.pulsePrev=0,0
   st.reactDelayRolled=false
   st.tpActive=expDecay(st.tpActive,0,C.TP_TAU,dt)
-  st.microPauseHold,st.microPauseScale=0,1.0
   st.yankDetected,st.lastTargetScreenInit=false,false
   st.smartFlickActive,st.smartFlickTimer,st.smartFlickHoldTimer=false,0,0
   st.smartFlickPrev=0
@@ -2747,12 +2807,14 @@ local function releaseAll(dt)
   st.intentTimer,st.airFlickTimer=0,0
   st.intentPrev,st.airFlickPrev=0,0
   st.effVelX,st.effVelY=0,0
+  st.trackStartTime=0
+  st.abSmooth=1
   clearOvershoot()
   clearJumpFreeze()
 end
 local function resetHoldState()
   Vis.cache=setmetatable({},{__mode="k"})
-  st.lockAge=0; st.acquireEnvT=0; st.reactDelayRolled=false
+  st.lockAge=0; st.acquireEnvT=0; st.reactDelayRolled=false; st.trackStartTime=0
   st.aimScreenInit=false; st.aimScreenX,st.aimScreenY=0,0
   st.yankDetected,st.yankTimer=false,0
   st.lastTargetScreenInit=false
@@ -2767,6 +2829,7 @@ local function resetHoldState()
   st.aimBodyFloor,st.aimBodyCeil=nil,nil
   st.quiet,st.quietT,st.phantomT=0,0,0
   st.effVelX,st.effVelY=0,0
+  st.abSmooth=1
   clearOvershoot(); st.ovsCd=0
   clearJumpFreeze()
 end
@@ -2785,6 +2848,8 @@ local function endHold()
   st.flickTimer,st.userMoveInf=0,0
   st.aimDynamicY,st.aimSmoothLocal,st.aimFallbackPos=nil,nil,nil
   st.aimBodyFloor,st.aimBodyCeil=nil,nil
+  st.trackStartTime=0
+  st.abSmooth=1
   clearOvershoot()
   clearJumpFreeze()
 end
@@ -2840,6 +2905,7 @@ local function coastBlocked(dt)
   st.smartFlickActive=false
   st.intentTimer,st.airFlickTimer=0,0
   st.effVelX,st.effVelY=0,0
+  st.abSmooth=1
   clearOvershoot()
   st.lostFade=expDecay(st.lostFade,0,0.10,dt)
   if st.hideT>C.HIDE_KEEP_TIME then
