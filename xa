@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.2.0" }
+local MY = { dead = false, conns = {}, version = "6.3.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -88,8 +88,8 @@ local C = {
   PRESET = "Rage",
 
   ASSIST_MODE = "Hybrid",
-  BASE_ASSIST = 1.0,
-  SPEED = 1.8,
+  BASE_ASSIST = 5.0,
+  SPEED = 2.3,
   ASSIST_MOVE_V0 = 70.0,
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
@@ -115,24 +115,24 @@ local C = {
   LOST_TRAIL_TAU = 0.22, LOST_TRAIL_END = 0.9, LOST_MAX_TRAVEL = 70.0,
   RELEASE_MAX_PIXELS = 28,
 
-  SWITCH_MIN_INTERVAL = 0.3, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
-  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 6.0, KEEP_BONUS = 5.0, SCORE_DIST_W = 0.03,
-  SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
-  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.3, SWITCH_ACC0 = 0.18, SWITCH_VCAP = 260.0,
-  SWITCH_JUMP_BLOCK = 0.45, RECENT_DROP_T = 0.5,
-  STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
+  SWITCH_MIN_INTERVAL = 0.12, SWITCH_DWELL = 0.05, SWITCH_STEER_SPEED = 160.0,
+  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 3.5, KEEP_BONUS = 2.5, SCORE_DIST_W = 0.03,
+  SWITCH_INTENT_BONUS = 110.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
+  SWITCH_RAMP_T = 0.25, SWITCH_K0 = 0.3, SWITCH_ACC0 = 0.18, SWITCH_VCAP = 260.0,
+  SWITCH_JUMP_BLOCK = 0.30, RECENT_DROP_T = 0.5,
+  STICKY_GRACE = 0.9, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
   TRACK_TAU = 0.06, TRACK_K_MAX = 48.0,
   VTAU_FAR = 0.03, VTAU_NEAR = 0.04,
   TRACK_LAG_COMP = 0.8, TRACK_ACCEL = 60000.0, TRACK_VMAX = 9000.0,
   ALPHA_MAX = 0.7, PRED_COMP = 0.9, OUT_TAU = 0.012,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
-  Y_GAIN = 0.85, DOWN_GAIN = 0.85, Y_ASYNC_MIN = 0.6,
+  Y_GAIN = 0.92, DOWN_GAIN = 0.92, Y_ASYNC_MIN = 0.7,
   LOCK_Y_UP_T = 0.5, LOCK_Y_UP_MIN = 0.55, AIR_UP_Y_SCALE = 0.6,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.8,
   PG_ATTACK = 0.05, PG_RELEASE = 0.10,
   GAIN_SUPER = 0.9, GAIN_E0 = 25.0, GAIN_E1 = 140.0,
-  GAIT_AMP = 0.08, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.92, PERSONA_MAX = 1.12,
+  GAIT_AMP = 0.06, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.92, PERSONA_MAX = 1.12,
   MPAUSE_CHANCE = 0.1, MPAUSE_SCALE = 0.7,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
@@ -143,7 +143,7 @@ local C = {
   ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 1.7, JUMP_MIN_PX = 24.0,
   TRACK_PULL_MIN = 0.55, TRACK_PULL_MOVING = 0.9, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
   CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.85,
-  ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
+  ARC_AMP = 0.12, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.9, REST_DELAY = 0.25,
 
@@ -154,11 +154,11 @@ local C = {
   RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
 
   JUMP_BASE = 0.09, JUMP_PER_PX = 0.0004, JUMP_MIN = 0.10, JUMP_MAX = 0.24,
-  JUMP_LAND = 0.95, JUMP_ARC = 0.14, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
-  JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
+  JUMP_LAND = 0.97, JUMP_ARC = 0.08, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
+  JUMP_Y_SCALE = 1.0, JUMP_Y_SLOW = 1.0, WALL_BLOCK_T = 0.25,
 
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.55, PULSE_MAX_ZONE = 1.05,
-  PULSE_GAIN = 0.5, PULSE_DUR = 0.12, PULSE_T_MIN = 0.35, PULSE_T_MAX = 0.9,
+  PULSE_GAIN = 0.35, PULSE_DUR = 0.12, PULSE_T_MIN = 0.40, PULSE_T_MAX = 1.0,
 
   BOOST_RATE = 1.6, BOOST_MAX = 1.1, BOOST_DECAY_TAU = 0.15,
   ADAPT_K_AMT = 0.5, ADAPT_V1 = 700.0,
@@ -169,11 +169,13 @@ local C = {
 
   NUDGE_ENABLE = true, NUDGE_DOT = 0.25, NUDGE_MIN_SPEED = 3.0,
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
-  NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
+  NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 20.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.40,
 
   ZONE_T_MIN = 0.07, ZONE_T_MAX = 0.72, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
-  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.2, LOOSE_FREQ = 0.22, MICRO_AMP = 0.25,
+  ZONE_FREQ = 0.12, ZONE_TAU = 0.7, AIM_LATERAL_VARY = 0.12, AIR_AIM_T_SHIFT = 0.12,
+  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.08, LOOSE_FREQ = 0.22, MICRO_AMP = 0.08,
+
+  SETTLE_RADIUS = 3.5, SETTLE_DAMP = 0.15, SETTLE_VEL_THRESH = 4.0,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.12,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
@@ -212,7 +214,7 @@ local C = {
   BODY_WANDER_PULL = 0.12, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
   BODY_MARGIN_X = 0.25, BODY_MARGIN_Y = 0.08,
   NEAR_SPEED = 0.35, NEAR_D0 = 8.0, NEAR_D1 = 35.0, FAR_SLOW = 0.35, FAR_D0 = 60.0, FAR_D1 = 250.0,
-  OVERSHOOT_P = 0.3, OV_MIN = 0.03, OV_MAX = 0.08,
+  OVERSHOOT_P = 0.45, OV_MIN = 0.04, OV_MAX = 0.12,
 }
 
 local st = {
@@ -935,7 +937,7 @@ local function getCandidates(cursor, fovR, currentChar)
       root = root, wd = wd, isCurrent = isCurrent and true or false, trueVisible = trueVisible,
     })
   end
-  for _, p in ipairs(Players:GetPlayers()) do
+  for _, p in Players:GetPlayers() do
     if p ~= player then tryAdd(p.Character, C.RANGE_PLAYER, p.Character == currentChar) end
   end
   if C.AIM_NPC then for _, npc in ipairs(getNPCs()) do tryAdd(npc, C.RANGE_NPC, npc == currentChar) end end
@@ -1015,6 +1017,7 @@ end
 local function selectTarget(cursor, dt)
   if st.targetChar and not targetAlive(st.targetChar) then
     dropTarget(); st.vx = st.vx * 0.3; st.vy = st.vy * 0.3
+    return
   end
   local steer = clamp((st.mouseSpeedSmooth or 0) / C.SWITCH_STEER_SPEED, 0, 1)
   st.steer = steer
@@ -1032,7 +1035,7 @@ local function selectTarget(cursor, dt)
     st.userRelease = st.releaseT > C.RELEASE_INTENT_TIME
   end
 
-  if st.yankDetected and st.targetChar then dropTarget() end
+  if st.yankDetected and st.targetChar then dropTarget() return end
 
   local c = getCandidates(cursor, C.FOV, st.targetChar)
   local haveCur = st.target and st.targetChar and targetAlive(st.targetChar)
@@ -1063,6 +1066,9 @@ local function selectTarget(cursor, dt)
     return
   end
 
+  local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
+  local strongMouseIntent = (um > 85 and steerH > 0.2) or st.userRelease
+
   local shouldSwitch = false
   if not st.target or not st.targetChar or not st.targetChar.Parent then
     shouldSwitch = true
@@ -1071,19 +1077,25 @@ local function selectTarget(cursor, dt)
     for _, cd in ipairs(c) do
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
-    if not found then
-      if (clock() - st.lastValidTime) > 0.3 and (steerH > 0.3 or st.userRelease) then shouldSwitch = true end
-    elseif best.score + C.SWITCH_MARGIN * (1 - steerH) < curScore and (steerH > 0.12 or not curVis or st.userRelease) then
+    if strongMouseIntent and found and best.char ~= st.targetChar
+       and (curScore == nil or (curScore - (best.score or 0)) > C.SWITCH_MARGIN * 0.3) then
+      shouldSwitch = true
+    elseif not found then
+      if (clock() - st.lastValidTime) > 0.3 and (steerH > 0.1 or st.userRelease) then shouldSwitch = true end
+    elseif best.score + C.SWITCH_MARGIN * (1 - steerH) < curScore and (steerH > 0.08 or not curVis or st.userRelease) then
       shouldSwitch = true
     end
   end
 
-  if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent then
+  if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent and not strongMouseIntent then
     if st.pendChar == best.char then st.pendT = st.pendT + dt else st.pendChar = best.char; st.pendT = 0 end
     if st.pendT < C.SWITCH_DWELL * (1 - 0.85 * steerH) and not st.userRelease then shouldSwitch = false end
-    if (clock() - st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL then shouldSwitch = false end
   elseif not shouldSwitch then
     st.pendChar = nil; st.pendT = 0
+  end
+
+  if shouldSwitch and (clock() - st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL and not strongMouseIntent then
+    shouldSwitch = false
   end
 
   if shouldSwitch then
@@ -1524,12 +1536,32 @@ local function startJump(errX, errY, vffx, vffy, axisX, axisY)
     T = T * (1 - 0.25 * smoothstep(0.2, 0.8, al))
   end
   local ov = 0
-  if rnd() < C.OVERSHOOT_P * (1 + st.nearF) then ov = rRange(C.OV_MIN, C.OV_MAX) end
+  if rnd() < C.OVERSHOOT_P * (1 + st.nearF * 0.5) then ov = rRange(C.OV_MIN, C.OV_MAX) end
   local land = C.JUMP_LAND * (1 + ov)
-  local dx = (lx + vffx * C.JUMP_LEAD * T) * land
-  local dy = (ly + vffy * C.JUMP_LEAD * T) * land * C.JUMP_Y_SCALE
-  local arc = vlen(dx, dy) * C.JUMP_ARC * (st.arcBias >= 0 and 1 or -1) * rRange(0.5, 1.0)
-  st.jump = newImpulse(dx, dy, T / axisX, T * rRange(1.0, C.JUMP_Y_SLOW) / axisY, arc)
+  local vmag = vlen(st.vx, st.vy)
+  local dx, dy
+  if vmag > 80 and lm > 15 then
+    local velDirX, velDirY = st.vx / vmag, st.vy / vmag
+    local errDirX, errDirY = lx / lm, ly / lm
+    local dot = velDirX * errDirX + velDirY * errDirY
+    if dot > 0.4 then
+      local blend = clamp(dot * 0.5, 0, 0.45)
+      local dirX = lerp(errDirX, velDirX, blend)
+      local dirY = lerp(errDirY, velDirY, blend)
+      local dm = vlen(dirX, dirY)
+      if dm > 0.001 then dirX, dirY = dirX / dm, dirY / dm end
+      dx = (dirX * lm * land + vffx * C.JUMP_LEAD * T)
+      dy = (dirY * lm * land + vffy * C.JUMP_LEAD * T) * C.JUMP_Y_SCALE
+    else
+      dx = (lx + vffx * C.JUMP_LEAD * T) * land
+      dy = (ly + vffy * C.JUMP_LEAD * T) * land * C.JUMP_Y_SCALE
+    end
+  else
+    dx = (lx + vffx * C.JUMP_LEAD * T) * land
+    dy = (ly + vffy * C.JUMP_LEAD * T) * land * C.JUMP_Y_SCALE
+  end
+  local arc = vlen(dx, dy) * C.JUMP_ARC * (st.arcBias >= 0 and 1 or -1) * rRange(0.4, 0.8)
+  st.jump = newImpulse(dx, dy, T / axisX, T / axisY, arc)
   return true
 end
 
@@ -1683,11 +1715,11 @@ local function solve(cursor, aimX, aimY, dt)
       if st.pulseTimer <= 0 then
         st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX) / (1 + 0.8 * nearF)
         if st.evState == "in" and st.rest < 0.3 and impG > 0.4 and st.userMoveInf < 0.05 and st.fovG < 0.25
-           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 4 then
+           and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 5 then
           local pmx, pmy = pendingMouse()
           local lx, ly = errX - pmx * st.sensX, errY - pmy * st.sensY
           local m = C.PULSE_GAIN * rRange(0.7, 1.3) * (1 + 0.4 * nearF)
-          st.pulse = newImpulse(lx * m, ly * m * C.JUMP_Y_SCALE, C.PULSE_DUR, C.PULSE_DUR * 1.15, 0)
+          st.pulse = newImpulse(lx * m, ly * m * C.JUMP_Y_SCALE, C.PULSE_DUR, C.PULSE_DUR * 1.1, 0)
         end
       end
     end
@@ -1775,10 +1807,16 @@ local function solve(cursor, aimX, aimY, dt)
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * impG
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * impG
 
-  if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving then
+  local settled = (eMag < C.SETTLE_RADIUS) and (not moving) and st.rest > 0.3 and st.evState == "in"
+  if not settled and eMag < 9 and eMag > 0.1 and restK > 0.05 and moving then
     local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5)
     fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65
     fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms
+  end
+
+  if settled then
+    fx = fx * C.SETTLE_DAMP
+    fy = fy * C.SETTLE_DAMP
   end
 
   if st.tpActive > 0.01 then
