@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.5.1" }
+local MY = { dead = false, conns = {}, version = "6.5.4" }
 _G.AA = MY
 
 local clock = os.clock
@@ -92,11 +92,11 @@ local C = {
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
 
-  STARTUP_DELAY_MIN  = 0.045,
-  STARTUP_DELAY_MAX  = 0.090,
-  STARTUP_RAMP_TIME  = 0.130,
-  STARTUP_FLOOR      = 0.15,
-  STARTUP_CURVE      = 1.6,
+  STARTUP_DELAY_MIN  = 0.025,
+  STARTUP_DELAY_MAX  = 0.050,
+  STARTUP_RAMP_TIME  = 0.080,
+  STARTUP_FLOOR      = 0.25,
+  STARTUP_CURVE      = 1.3,
 
   FOV = 180, FOV_CURRENT_HYST = 1.5,
   NEAR_FOV_DIST = 45.0, NEAR_FOV_MULT = 1.3,
@@ -122,69 +122,112 @@ local C = {
   LOST_MAX_TRAVEL = 70.0,
   RELEASE_MAX_PIXELS = 28,
 
-  SWITCH_MIN_INTERVAL = 0.3, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
-  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 6.0, KEEP_BONUS = 5.0, SCORE_DIST_W = 0.03,
-  SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
-  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.3, SWITCH_ACC0 = 0.18, SWITCH_VCAP = 260.0,
-  SWITCH_JUMP_BLOCK = 0.45, RECENT_DROP_T = 0.5,
-  STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
+  SWITCH_MIN_INTERVAL = 0.55,
+  SWITCH_DWELL = 0.18,
+  SWITCH_STEER_SPEED = 180.0,
+  STEER_HOLD_TAU = 0.35,
+  SWITCH_MARGIN = 18.0,
+  KEEP_BONUS = 15.0,
+  SCORE_DIST_W = 0.03,
+  SWITCH_INTENT_BONUS = 60.0,
+  SWITCH_MAX_DIST_RATIO = 1.8,
+  SWITCH_DIST_SLACK = 40.0,
+  SWITCH_RAMP_T = 0.40,
+  SWITCH_K0 = 0.3,
+  SWITCH_ACC0 = 0.18,
+  SWITCH_VCAP = 260.0,
+  SWITCH_JUMP_BLOCK = 0.45,
+  RECENT_DROP_T = 0.5,
+  STICKY_GRACE = 1.2,
+  YANK_PIXELS = 250.0,
+  YANK_TIME = 0.10,
 
-  -- [v6.5.1] TRACKING MEJORADO - subí velocidades y ganancias para targets caminando
-  TRACK_TAU = 0.042,           -- antes 0.05 - respuesta más rápida
-  TRACK_K_MAX = 125.0,         -- antes 70.0 - ganancia máxima mucho mayor
-  VTAU_FAR = 0.018,            -- antes 0.025 - velocidad responde más rápido (lejos)
-  VTAU_NEAR = 0.028,           -- antes 0.035 - velocidad responde más rápido (cerca)
-  TRACK_LAG_COMP = 0.95,       -- antes 0.8 - compensa más el lag de seguimiento
-  TRACK_ACCEL = 240000.0,      -- antes 120000.0 - el doble de aceleración
-  TRACK_VMAX = 16000.0,        -- antes 9000.0 - velocidad máxima casi el doble
-  ALPHA_MAX = 0.93,            -- antes 0.85 - permite correcciones más agresivas
-  PRED_COMP = 0.92,            -- antes 0.9 - mejor compensación de predicción
-  OUT_TAU = 0.008,             -- antes 0.012 - salida responde más rápido
+  -- [v6.5.4] TRACKING - respuesta instantánea a cambios de dirección
+  TRACK_TAU = 0.015,
+  TRACK_K_MAX = 350.0,
+  VTAU_FAR = 0.004,
+  VTAU_NEAR = 0.007,
+  TRACK_LAG_COMP = 0.35,
+  TRACK_ACCEL = 650000.0,
+  TRACK_VMAX = 42000.0,
+  ALPHA_MAX = 0.92,
+  PRED_COMP = 0.85,
+  OUT_TAU = 0.001,
 
-  -- [v6.5.1] FEEDFORWARD MEJORADO - anticipa mejor el movimiento del target
-  FF_GAIN = 1.45,              -- antes 1.0 - anticipa más el movimiento
+  -- [v6.5.4] PREDICCIÓN - REDUCIDA para no predecir exagerado de lejos
+  FF_GAIN = 1.8,
   FF_FADE_BODY = 3.0,
-  FF_ACC_T = 0.15,             -- antes 0.13 - más peso a la aceleración
+  FF_ACC_T = 0.12,
+  PRED_GAIN = 1.4,
+  PRED_CURVE_GAIN = 1.2,
+  PRED_CURVE_MAX_ANG = 0.6,
+  PRED_T_BASE = 0.08,
+  PRED_T_DIST = 0.0002,
+  PRED_T_MAX = 0.22,
 
-  -- [v6.5.1] PREDICCIÓN MEJORADA - sigue mejor targets caminando/corriendo
-  PRED_GAIN = 1.65,            -- antes 1.3 - predice más agresivamente
-  PRED_CURVE_GAIN = 1.4,       -- antes 1.3
-  PRED_CURVE_MAX_ANG = 0.8,    -- antes 0.7
-  PRED_T_BASE = 0.13,          -- antes 0.10 - horizonte de predicción más largo
-  PRED_T_DIST = 0.0004,        -- antes 0.0003
-  PRED_T_MAX = 0.38,           -- antes 0.32
+  -- [v6.5.4] Y TRACKING - AHORA ES IGUAL DE RÁPIDO QUE EL X
+  Y_GAIN = 2.8,
+  DOWN_GAIN = 1.8,
+  Y_ASYNC_MIN = 1.0,
+  LOCK_Y_UP_T = 0.15,
+  LOCK_Y_UP_MIN = 1.0,
+  AIR_UP_Y_SCALE = 1.0,
+  FOV_Y_SCALE = 1.0,
+  RECOIL_Y_RELAX = 0.05,
 
-  Y_GAIN = 1.0, DOWN_GAIN = 1.0, Y_ASYNC_MIN = 0.85,
-  LOCK_Y_UP_T = 0.3, LOCK_Y_UP_MIN = 0.8, AIR_UP_Y_SCALE = 0.8,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 1.0,
-  PG_ATTACK = 0.05, PG_RELEASE = 0.10,
+  PG_ATTACK = 0.03, PG_RELEASE = 0.06,
   GAIN_SUPER = 0.9, GAIN_E0 = 25.0, GAIN_E1 = 140.0,
   GAIT_AMP = 0.05, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.92, PERSONA_MAX = 1.12,
   MPAUSE_CHANCE = 0.06, MPAUSE_SCALE = 0.8,
 
   ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
   ANTI_DEAD = 0.3, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
-  FIRE_HOLD_T = 0.5, RECOIL_Y_RELAX = 0.3,
+  FIRE_HOLD_T = 0.5,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
-  ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 1.7, JUMP_MIN_PX = 24.0,
-  TRACK_PULL_MIN = 0.55, TRACK_PULL_MOVING = 0.9, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.85,
+  ZONE_OUT = 0.85,
+  ZONE_BOOST = 1.15,
+  ZONE_JUMP = 1.4,
+  JUMP_MIN_PX = 18.0,
+  TRACK_PULL_MIN = 0.75,
+  TRACK_PULL_MOVING = 0.95,
+  TRACK_DEAD_IN = 0.25,
+  TRACK_DEAD_OUT = 0.85,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.90,
   ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.25, REST_LEAVE = 0.6, REST_DELAY = 0.25,
 
-  RT_MIN = 0.18, RT_MAX = 0.27, RT_SLOW_MUL = 1.2, RT_FAST_MUL = 0.9,
-  RT_V0 = 2.0, RT_V1 = 16.0, RT_FIRST = 0.88,
-  JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
-  FIRST_PULL = 0.5, FIRST_FF = 0.6, LOST_PULL = 0.5, LOST_FF = 0.5,
-  RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
+  RT_MIN = 0.12,
+  RT_MAX = 0.20,
+  RT_SLOW_MUL = 1.0,
+  RT_FAST_MUL = 0.85,
+  RT_V0 = 2.0, RT_V1 = 16.0,
+  RT_FIRST = 0.75,
+  JUMP_RT_MULT = 1.15, JUMP_VY = 12.0,
+  FIRST_PULL = 0.65,
+  FIRST_FF = 0.75,
+  LOST_PULL = 0.6,
+  LOST_FF = 0.6,
+  RT2_MIN = 0.04,
+  RT2_MAX = 0.07,
+  MAX_RETRIES = 3,
 
-  JUMP_BASE = 0.095, JUMP_PER_PX = 0.00035, JUMP_MIN = 0.115, JUMP_MAX = 0.22,
-  JUMP_LAND = 0.95, JUMP_ARC = 0.14, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
-  JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
+  -- [v6.5.4] FLICKS - ahora funcionan mejor
+  JUMP_BASE = 0.075,
+  JUMP_PER_PX = 0.00028,
+  JUMP_MIN = 0.095,
+  JUMP_MAX = 0.18,
+  JUMP_LAND = 1.0,
+  JUMP_ARC = 0.14,
+  JUMP_LEAD = 0.35,
+  JUMP_PULL = 0.35,
+  JUMP_Y_SCALE = 1.0,
+  JUMP_Y_SLOW = 1.0,
+  WALL_BLOCK_T = 0.18,
   JUMP_ARC_MIN = 0.10, JUMP_ARC_MAX = 0.24,
-  JUMP_CARRY_VEL = 0.55,
+  JUMP_CARRY_VEL = 0.65,
 
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.55, PULSE_MAX_ZONE = 1.05,
   PULSE_GAIN = 0.5, PULSE_DUR = 0.12, PULSE_T_MIN = 0.35, PULSE_T_MAX = 0.9,
@@ -194,7 +237,7 @@ local C = {
   TREND_BOOST = 0.6, TREND_V0 = 30.0, TREND_V1 = 200.0,
   CLOSE_BOOST_AMT = 1.6, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
 
-  FOV_SETTLE_T = 0.35, FOV_RATE_THR = 6.0, FOV_X_SCALE = 0.7, FOV_Y_SCALE = 0.3,
+  FOV_SETTLE_T = 0.35, FOV_RATE_THR = 6.0, FOV_X_SCALE = 0.7,
 
   NUDGE_ENABLE = true, NUDGE_DOT = 0.25, NUDGE_MIN_SPEED = 3.0,
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
@@ -235,23 +278,42 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1400.0,     -- antes 1000.0 - permite más velocidad de salida
-  ERRCAP = 1.8, ERRCAP_MIN = 8.0,
+  SPEED_HARD_CAP = 3800.0,
+
+  -- [v6.5.4] DEADZONE - REDUCIDA AL MÍNIMO para que llegue al target
+  ERRCAP = 1.2,
+  ERRCAP_MIN = 1.5,
+  DEAD_PX = 0.2,
+  DEAD_SENS = 0.15,
+
+  -- [v6.5.4] TRACKING DE LEJOS - ya no frena de lejos
+  FAR_SLOW = 0.02,
+  FAR_D0 = 60.0, FAR_D1 = 250.0,
 
   BODY_WANDER_PULL = 0.12, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
   BODY_MARGIN_X = 0.25, BODY_MARGIN_Y = 0.08,
-  NEAR_SPEED = 0.35, NEAR_D0 = 8.0, NEAR_D1 = 35.0, FAR_SLOW = 0.35, FAR_D0 = 60.0, FAR_D1 = 250.0,
-  OVERSHOOT_P = 0.3, OV_MIN = 0.03, OV_MAX = 0.08,
-  TV_LEAVE = 5.0, PERCEIVE_V0 = 1.2, PERCEIVE_V1 = 4.5, DEAD_PX = 1.5, DEAD_SENS = 0.9,
-  DOWN_V0 = 40.0, DOWN_V1 = 220.0, DOWN_HOLD_T = 0.35,
+  NEAR_SPEED = 0.35, NEAR_D0 = 8.0, NEAR_D1 = 35.0,
+  OVERSHOOT_P = 0.2, OV_MIN = 0.02, OV_MAX = 0.05,
+  TV_LEAVE = 5.0, PERCEIVE_V0 = 1.2, PERCEIVE_V1 = 4.5,
+  DOWN_V0 = 40.0, DOWN_V1 = 220.0, DOWN_HOLD_T = 0.25,
 
-  -- [v6.5.1] NUEVO - multiplicador dinámico basado en velocidad del target
   VEL_BOOST_ENABLE = true,
-  VEL_BOOST_V0 = 6.0,          -- velocidad a la que empieza a boostear
-  VEL_BOOST_V1 = 22.0,         -- velocidad a la que llega al máximo boost
-  VEL_BOOST_MAX = 1.55,        -- multiplicador máximo (55% más ganancia a targets corriendo)
-  VEL_BOOST_K = 1.35,          -- cuánto sube la ganancia K
-  VEL_BOOST_PRED = 1.25,       -- cuánto sube la predicción
+  VEL_BOOST_V0 = 6.0,
+  VEL_BOOST_V1 = 22.0,
+  VEL_BOOST_MAX = 1.55,
+  VEL_BOOST_K = 1.35,
+  VEL_BOOST_PRED = 1.25,
+
+  FOV_COMP_ENABLE = true,
+  FOV_COMP_BASE = 70.0,
+  FOV_COMP_MAX = 2.2,
+  FOV_COMP_MIN = 1.0,
+
+  -- [v6.5.4] ANTI-OVERSHOOT - zona más pequeña para no frenar tanto
+  OVERSHOOT_ENABLE = true,
+  OVERSHOOT_ZONE = 4.0,
+  OVERSHOOT_DAMP = 0.25,
+  OVERSHOOT_VEL_THRESH = 200.0,
 }
 
 local st = {
@@ -301,8 +363,9 @@ local st = {
   fireT = 0, lastDropT = -10, persona = 1, gaitPhase = 0, gaitPeriod = 0.35, gaitMul = 1,
   mpTimer = 1.0, mpHold = 0, mpScale = 1, switchV0 = 0, distMul = 1, nearF = 0, downHold = 0,
 
-  -- [v6.5.1] NUEVO - estado del boost por velocidad del target
   velBoostK = 1.0, velBoostPred = 1.0,
+  fovComp = 1.0,
+  overshootDamp = 1.0,
 }
 
 local function medianOf(arr)
@@ -633,7 +696,6 @@ local function updateStartup(dt)
   st.startupMod = C.STARTUP_FLOOR + (1 - C.STARTUP_FLOOR) * eased
 end
 
--- [v6.5.1] NUEVO - calcula boost dinámico basado en velocidad del target
 local function updateVelBoost(dt)
   if not C.VEL_BOOST_ENABLE then
     st.velBoostK = 1.0
@@ -646,6 +708,17 @@ local function updateVelBoost(dt)
   local targetPred = lerp(1.0, C.VEL_BOOST_PRED, t)
   st.velBoostK = expDecay(st.velBoostK, targetK, 0.12, dt)
   st.velBoostPred = expDecay(st.velBoostPred, targetPred, 0.12, dt)
+end
+
+local function updateFovComp(dt)
+  if not C.FOV_COMP_ENABLE then
+    st.fovComp = 1.0
+    return
+  end
+  local fov = camera.FieldOfView
+  local ratio = fov / C.FOV_COMP_BASE
+  local target = lerp(C.FOV_COMP_MIN, C.FOV_COMP_MAX, smoothstep(1.0, 2.0, ratio))
+  st.fovComp = expDecay(st.fovComp, target, 0.15, dt)
 end
 
 local function updateFov(dt)
@@ -1376,7 +1449,6 @@ local function computeLead(dt, rootPos)
   if math.abs(ang) > 0.001 then vdx, vdz = rotate2D(vdx, vdz, ang) end
   local aAlong = st.kinAx * vdx + st.kinAz * vdz
   local vproj = clamp(vmag + aAlong * tau * 0.5, 0, vmag * 1.15)
-  -- [v6.5.1] aplicar boost dinámico por velocidad del target a la predicción
   local lead = vproj * tau * gate * st.predConf * ramp * st.predLearn * C.PRED_GAIN * st.velBoostPred
   lead = math.min(lead, vmag * tau * C.PRED_GAIN * 1.25, C.PRED_MAX)
   local farT = smoothstep(C.PRED_FAR_START, C.PRED_FAR_END, st.targetWorldD or 0)
@@ -1667,8 +1739,8 @@ local function solve(cursor, aimX, aimY, dt)
   updateStartup(dt)
   local startupMod = st.startupMod
 
-  -- [v6.5.1] actualizar boost dinámico por velocidad del target
   updateVelBoost(dt)
+  updateFovComp(dt)
 
   local dn = smoothstep(C.DOWN_V0, C.DOWN_V1, st.userVelY)
   st.downHold = math.max(dn, st.downHold - dt / C.DOWN_HOLD_T)
@@ -1704,8 +1776,7 @@ local function solve(cursor, aimX, aimY, dt)
     if p0.Z > 0 and p1.Z > 0 then
       local fade = 1 - smoothstep(fadeS, fadeE, eMag)
       local perceive = smoothstep(C.PERCEIVE_V0, C.PERCEIVE_V1, st.lastTargetVel)
-      -- [v6.5.1] aplicar boost dinámico al feedforward
-      local ffs = C.FF_GAIN * (0.88 + 0.12 * st.predConf) * fade * (1 - st.ambW) * perceive * st.velBoostPred
+      local ffs = C.FF_GAIN * (0.88 + 0.12 * st.predConf) * fade * (1 - st.ambW) * perceive * st.velBoostPred * st.fovComp
       vffx = (p1.X - p0.X) / 0.05 * ffs
       vffy = (p1.Y - p0.Y) / 0.05 * ffs
     end
@@ -1736,7 +1807,7 @@ local function solve(cursor, aimX, aimY, dt)
     st.waitPull = C.LOST_PULL; st.waitFF = waitFFFor(); st.evRetries = 0
   end
 
-  local canFlick = startupMod > 0.55
+  local canFlick = startupMod > 0.35
 
   if st.evState == "jump" and st.jump then
     if st.userMoveInf > 0.5 then
@@ -1853,9 +1924,8 @@ local function solve(cursor, aimX, aimY, dt)
   local assistMul = 1 + C.ASSIST_MOVE_GAIN * ((st.assistT > 0) and 1 or 0)
   local sup = 1 + C.GAIN_SUPER * smoothstep(C.GAIN_E0, C.GAIN_E1, eMag)
   local rhythm = st.gaitMul * ((moving and st.mpScale) or 1) * st.persona
-  -- [v6.5.1] aplicar boost dinámico por velocidad del target a la ganancia K
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * sup * rhythm * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * trackMul * C.SPEED * st.velBoostK
-  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * C.SPEED * st.velBoostK
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * sup * rhythm * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * trackMul * C.SPEED * st.velBoostK * st.fovComp
+  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * C.SPEED * st.velBoostK * st.fovComp
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
   local kyMul = lerp(1, C.FOV_Y_SCALE, st.fovG)
@@ -1866,7 +1936,7 @@ local function solve(cursor, aimX, aimY, dt)
   end
   local yAsync = lerp(C.Y_ASYNC_MIN, 1, 1 - smoothstep(0.3, 1.2, math.abs(errX) / halfW))
   local recoilBusy = smoothstep(0.5, 3.0, vlen(st.recoilX, st.recoilY))
-  local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync * (1 - C.RECOIL_Y_RELAX * recoilBusy) * ((errY < 0) and (1 - 0.7 * downK) or 1)
+  local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync * (1 - C.RECOIL_Y_RELAX * recoilBusy) * ((errY < 0) and (1 - 0.3 * downK) or 1)
 
   local kx = math.min(kScale * axisMulX * kxMul, kMax)
   local ky = math.min(kScale * axisMulY * yMul, kMax)
@@ -1881,7 +1951,7 @@ local function solve(cursor, aimX, aimY, dt)
   local axA = math.min(1 - math.exp(-kx * dtc), C.ALPHA_MAX)
   local ayA = math.min(1 - math.exp(-ky * dtc), C.ALPHA_MAX)
   local vdx = clamp(exEff * (axA / dtc) + vffx * ffG, -C.TRACK_VMAX, C.TRACK_VMAX)
-  local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul * ((vffy < 0) and (1 - 0.5 * downK) or 1), -C.TRACK_VMAX, C.TRACK_VMAX)
+  local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul * ((vffy < 0) and (1 - 0.3 * downK) or 1), -C.TRACK_VMAX, C.TRACK_VMAX)
   local vA = 1 - math.exp(-dtc / vtau)
   if st.switchRamp < 1 then
     local capS = lerp(math.max(C.SWITCH_VCAP, st.switchV0 * 1.15), C.TRACK_VMAX, smoothstep(0.55, 1.0, st.switchRamp))
@@ -1921,6 +1991,20 @@ local function solve(cursor, aimX, aimY, dt)
   if st.tpActive > 0.01 then
     local s = math.max(1 - st.tpActive * 0.65, 0)
     fx, fy = fx * s, fy * s
+  end
+
+  if C.OVERSHOOT_ENABLE and eMag < C.OVERSHOOT_ZONE then
+    local velMag = vlen(st.vx, st.vy)
+    if velMag > C.OVERSHOOT_VEL_THRESH then
+      local dampFactor = 1 - (C.OVERSHOOT_DAMP * (1 - eMag / C.OVERSHOOT_ZONE))
+      st.overshootDamp = expDecay(st.overshootDamp, dampFactor, 0.05, dt)
+      fx = fx * st.overshootDamp
+      fy = fy * st.overshootDamp
+    else
+      st.overshootDamp = expDecay(st.overshootDamp, 1.0, 0.1, dt)
+    end
+  else
+    st.overshootDamp = expDecay(st.overshootDamp, 1.0, 0.1, dt)
   end
 
   local cap = eMag * C.ERRCAP + C.ERRCAP_MIN + vlen(vffx, vffy) * dtc * 1.5
@@ -1983,6 +2067,8 @@ local function releaseAll()
   st.hist = {}; st.kinInit = false
   st.aimInit = false
   st.velBoostK = 1.0; st.velBoostPred = 1.0
+  st.fovComp = 1.0
+  st.overshootDamp = 1.0
 end
 
 local function beginHold()
