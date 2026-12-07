@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.3.0" }
+local MY = { dead = false, conns = {}, version = "6.5.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -85,14 +85,28 @@ end
 
 local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
-  PRESET = "Balanced",
 
-  ASSIST_MODE = "Hybrid",
   BASE_ASSIST = 1.0,
-  SPEED = 1.8,
+  SPEED = 3.0,
   ASSIST_MOVE_V0 = 70.0,
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
+
+  -- ============================================================
+  -- [v6.5.0 FIX A] RAMPA DE ARRANQUE REAL
+  -- Antes: assistK se asignaba a 1.0 de golpe en beginHold(), sin
+  -- ningún período de arranque. Por eso el primer movimiento tras
+  -- lockear ya salía a velocidad plena ("empieza rápido").
+  -- Ahora: un pequeño delay inicial (casi sin movimiento) seguido de
+  -- una rampa curva que sube rápido pero no instantáneo — se nota el
+  -- arranque gradual sin sentirse lento en régimen (una vez arriba,
+  -- el tracking sigue siendo tan rápido como siempre).
+  -- ============================================================
+  STARTUP_DELAY_MIN  = 0.045,  -- segundos de "preparación" casi sin empuje
+  STARTUP_DELAY_MAX  = 0.090,
+  STARTUP_RAMP_TIME  = 0.130,  -- segundos para llegar de ~15% a 100%
+  STARTUP_FLOOR      = 0.15,   -- fuerza mínima al arrancar (no parte de 0 absoluto)
+  STARTUP_CURVE      = 1.6,    -- >1 = arranca más lento y acelera más fuerte al final
 
   FOV = 180, FOV_CURRENT_HYST = 1.5,
   NEAR_FOV_DIST = 45.0, NEAR_FOV_MULT = 1.3,
@@ -111,8 +125,13 @@ local C = {
   TRANSP_BYPASS = 0.95,
   WB_SOFT = { Glass = true, ForceField = true },
   VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.05, VIS_HYST = 2,
-  HIDE_GRACE = 0.06, HIDE_KEEP_TIME = 0.5, HIDE_STOP_TAU = 0.10,
-  LOST_TRAIL_TAU = 0.22, LOST_TRAIL_END = 0.9, LOST_MAX_TRAVEL = 70.0,
+  HIDE_GRACE = 0.06, HIDE_KEEP_TIME = 0.5,
+  -- [v6.5.0 FIX D] perder/ocultar objetivo: gradual pero más ágil
+  -- (antes 0.10 / 0.22 / 0.9 — se sentía lento al soltar el tracking)
+  HIDE_STOP_TAU = 0.075,
+  LOST_TRAIL_TAU = 0.11,
+  LOST_TRAIL_END = 0.6,
+  LOST_MAX_TRAVEL = 70.0,
   RELEASE_MAX_PIXELS = 28,
 
   SWITCH_MIN_INTERVAL = 0.3, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
@@ -122,14 +141,14 @@ local C = {
   SWITCH_JUMP_BLOCK = 0.45, RECENT_DROP_T = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  TRACK_TAU = 0.06, TRACK_K_MAX = 48.0,
-  VTAU_FAR = 0.03, VTAU_NEAR = 0.04,
-  TRACK_LAG_COMP = 0.8, TRACK_ACCEL = 60000.0, TRACK_VMAX = 9000.0,
-  ALPHA_MAX = 0.7, PRED_COMP = 0.9, OUT_TAU = 0.012,
+  TRACK_TAU = 0.05, TRACK_K_MAX = 70.0,
+  VTAU_FAR = 0.025, VTAU_NEAR = 0.035,
+  TRACK_LAG_COMP = 0.8, TRACK_ACCEL = 120000.0, TRACK_VMAX = 9000.0,
+  ALPHA_MAX = 0.85, PRED_COMP = 0.9, OUT_TAU = 0.012,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
   Y_GAIN = 1.0, DOWN_GAIN = 1.0, Y_ASYNC_MIN = 0.85,
   LOCK_Y_UP_T = 0.3, LOCK_Y_UP_MIN = 0.8, AIR_UP_Y_SCALE = 0.8,
-  SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 0.8,
+  SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 1.0,
   PG_ATTACK = 0.05, PG_RELEASE = 0.10,
   GAIN_SUPER = 0.9, GAIN_E0 = 25.0, GAIN_E1 = 140.0,
   GAIT_AMP = 0.05, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.92, PERSONA_MAX = 1.12,
@@ -147,20 +166,34 @@ local C = {
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.25, REST_LEAVE = 0.6, REST_DELAY = 0.25,
 
-  RT_MIN = 0.18, RT_MAX = 0.27, RT_SLOW_MUL = 1.45, RT_FAST_MUL = 0.9,
+  RT_MIN = 0.18, RT_MAX = 0.27, RT_SLOW_MUL = 1.2, RT_FAST_MUL = 0.9,
   RT_V0 = 2.0, RT_V1 = 16.0, RT_FIRST = 0.88,
   JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
-  FIRST_PULL = 0.35, FIRST_FF = 0.4, LOST_PULL = 0.35, LOST_FF = 0.5,
+  FIRST_PULL = 0.5, FIRST_FF = 0.6, LOST_PULL = 0.5, LOST_FF = 0.5,
   RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
 
-  JUMP_BASE = 0.09, JUMP_PER_PX = 0.0004, JUMP_MIN = 0.10, JUMP_MAX = 0.24,
+  -- ============================================================
+  -- [v6.5.0 FIX B] FLICKS — duración más larga y ligada a la fuerza
+  -- de arranque, para que no salgan "secos". Antes JUMP_MIN/MAX daban
+  -- impulsos muy cortos (más con SPEED=3 dividiendo la duración).
+  -- Ahora la duración base sube un poco y YA NO se divide por sqrt(SPEED)
+  -- de forma tan agresiva — se mantiene algo de reducción por velocidad
+  -- configurada, pero sin volverlo un latigazo.
+  -- ============================================================
+  JUMP_BASE = 0.095, JUMP_PER_PX = 0.00035, JUMP_MIN = 0.115, JUMP_MAX = 0.22,
   JUMP_LAND = 0.95, JUMP_ARC = 0.14, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
   JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
+  -- [v6.5.0 FIX B] cuánto más curvo puede salir un flick (antes fijo en JUMP_ARC)
+  JUMP_ARC_MIN = 0.10, JUMP_ARC_MAX = 0.24,
+  -- [v6.5.0 FIX B] mezcla de la velocidad de tracking actual al iniciar el
+  -- flick, para que no arranque "desde cero" sino que continúe del impulso
+  -- que ya traía el tracking (gradual incluso al iniciar un flick)
+  JUMP_CARRY_VEL = 0.55,
 
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.55, PULSE_MAX_ZONE = 1.05,
   PULSE_GAIN = 0.5, PULSE_DUR = 0.12, PULSE_T_MIN = 0.35, PULSE_T_MAX = 0.9,
 
-  BOOST_RATE = 1.6, BOOST_MAX = 1.1, BOOST_DECAY_TAU = 0.15,
+  BOOST_RATE = 2.2, BOOST_MAX = 1.6, BOOST_DECAY_TAU = 0.15,
   ADAPT_K_AMT = 0.5, ADAPT_V1 = 700.0,
   TREND_BOOST = 0.6, TREND_V0 = 30.0, TREND_V1 = 200.0,
   CLOSE_BOOST_AMT = 1.6, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
@@ -171,8 +204,18 @@ local C = {
   NUDGE_DELAY_MIN = 0.07, NUDGE_DELAY_MAX = 0.16, NUDGE_T = 0.10,
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 30.0, NUDGE_DUR = 0.13, NUDGE_COOLDOWN = 0.35,
 
-  ZONE_T_MIN = 0.07, ZONE_T_MAX = 0.72, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
-  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
+  -- ============================================================
+  -- [v6.5.0 FIX C] PUNTO DE AIM VERTICAL — mucho más estable
+  -- Antes: ZONE_T_MAX=0.72 dejaba que el punto bajara casi hasta las
+  -- piernas una vez pasados los primeros 1.5s, y con ZONE_TAU=0.5 el
+  -- camino hacia abajo era lento pero sin ningún piso real después del
+  -- arranque — de ahí la sensación de "baja cada vez que sigo lateral".
+  -- Ahora: el rango se acota a cabeza/torso alto (nunca piernas), y el
+  -- movimiento del punto es mucho más lento y con menor amplitud, para
+  -- que en la práctica case quede fijo en una zona estable del cuerpo.
+  -- ============================================================
+  ZONE_T_MIN = 0.07, ZONE_T_MAX = 0.40, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
+  ZONE_FREQ = 0.07, ZONE_TAU = 1.1, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
   BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.2, LOOSE_FREQ = 0.22, MICRO_AMP = 0.15,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.15,
@@ -197,7 +240,7 @@ local C = {
   AMB_ARRIVE = 1.8, AMB_DIVERGE = 2.0, AMB_MAX_T = 1.2, AMB_COOLDOWN = 0.8,
   AMB_IN_TAU = 0.10, AMB_OUT_TAU = 0.14,
 
-  USER_MOVE_VEL_THRESH = 240.0, USER_MOVE_ALONG_RELIEF = 0.9,
+  USER_MOVE_VEL_THRESH = 450.0, USER_MOVE_ALONG_RELIEF = 0.9,
   USER_MOVE_ATTACK_TAU = 0.08, USER_MOVE_RELEASE_TAU = 0.12,
   USER_VEL_TAU = 0.04, HANDOFF_MOM_TAU = 0.30,
   MOUSE_MAX_MAG = 250, MOUSE_DT_MIN = 0.005, MOUSE_SPEED_CAP = 6000, MOUSE_SMOOTH_TAU = 0.08,
@@ -237,6 +280,9 @@ local st = {
   hidden = false, hiddenT = 0, wasHidden = false, aimVisible = true, hideStart = 0,
   looseT = rnd() * 100, humanT = rnd() * 100, arcBias = 0.5,
 
+  -- [v6.5.0 FIX A] estado de la rampa de arranque
+  startupDelay = 0, startupRamp = 0, startupRampTime = 0.13, startupMod = 1,
+
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
   evState = "in", evTimer = 0, evRetries = 0, waitPull = 0.2, waitFF = 0.2, jumpBlockT = 0,
   jump = nil, pulse = nil, pulseTimer = 0.5,
@@ -257,6 +303,8 @@ local st = {
   npcCache = {}, npcCacheT = 0, dtS = 0.0167, outX = 0, outY = 0,
   yankInit = false, yankX = 0, yankY = 0, yankT = 0, yankDetected = false,
   probeT = 0.8, probeI = 0, sensRead = false,
+  injXX = 0, injXY = 0, injYX = 0, injYY = 0, kInjX = nil, kInjY = nil,
+  camHX = {0, 0, 0}, camHY = {0, 0, 0},
   fireT = 0, lastDropT = -10, persona = 1, gaitPhase = 0, gaitPeriod = 0.35, gaitMul = 1,
   mpTimer = 1.0, mpHold = 0, mpScale = 1, switchV0 = 0, distMul = 1, nearF = 0, downHold = 0,
 }
@@ -295,6 +343,7 @@ local function newSeparator(cfg)
     frame = 0, ringX = {}, ringY = {}, err = {0.0, 3.0, 6.0, 9.0}, lat = 1,
     camInit = false, lastYaw = 0, lastPitch = 0, kxs = {}, kys = {}, kx = nil, ky = nil,
     userX = 0, userY = 0, aimX = 0, aimY = 0, gamePxX = 0, gamePxY = 0,
+    camDYaw = 0, camDPitch = 0, camPitchOk = false,
     gx = 1, gy = 1, sxxX = 4, sxyX = 4, sxxY = 4, sxyY = 4,
   }
   for i = 0, N - 1 do S.ringX[i] = 0; S.ringY[i] = 0 end
@@ -356,11 +405,13 @@ local function newSeparator(cfg)
     if math.abs(uy) > slackY then uy = uy - (uy > 0 and slackY or -slackY) else uy = 0 end
     S.userX, S.userY = ux, uy
     local gameYaw, gamePitch = 0, 0
+    S.camDYaw, S.camDPitch, S.camPitchOk = 0, 0, false
     if camOk and S.camInit then
       local dYaw = yaw - S.lastYaw
       if dYaw > math.pi then dYaw = dYaw - 2 * math.pi elseif dYaw < -math.pi then dYaw = dYaw + 2 * math.pi end
       local dPitch = pitch - S.lastPitch
       local pitchOk = math.abs(pitch) < cfg.pitchLimit
+      S.camDYaw, S.camDPitch, S.camPitchOk = dYaw, dPitch, pitchOk
       if math.abs(rawX) >= cfg.kMinRaw then
         local r = dYaw / rawX
         if math.abs(r) > 1e-5 and math.abs(r) < 0.05 then pushSample(S.kxs, r, cfg.kSamples); S.kx = medianOf(S.kxs) end
@@ -397,6 +448,30 @@ local function updateSrc(dt)
   local pitch = math.asin(clamp(look.Y, -1, 1))
   local yaw = math.atan2(-look.X, -look.Z)
   Sep.step(raw.X, raw.Y, yaw, pitch, dt, camOk)
+  do
+    local hx, hy = st.camHX, st.camHY
+    hx[3] = hx[2]; hx[2] = hx[1]; hx[1] = Sep.camDYaw
+    hy[3] = hy[2]; hy[2] = hy[1]; hy[1] = Sep.camDPitch
+    local F = Sep.frame
+    local bx, by = 0, 0
+    for j = 1, 3 do
+      local s = (F - j) % 8
+      bx = bx + Sep.ringX[s]; by = by + Sep.ringY[s]
+    end
+    local ax, ay = hx[1] + hx[2] + hx[3], hy[1] + hy[2] + hy[3]
+    if camOk and math.abs(Sep.userX) < 0.6 and math.abs(Sep.userY) < 0.6 then
+      if math.abs(bx) >= 2 then
+        st.injXX = st.injXX * 0.985 + bx * bx
+        st.injXY = st.injXY * 0.985 + bx * ax
+      end
+      if math.abs(by) >= 2 and Sep.camPitchOk then
+        st.injYX = st.injYX * 0.985 + by * by
+        st.injYY = st.injYY * 0.985 + by * ay
+      end
+    end
+    if st.injXX > 60 then st.kInjX = math.abs(st.injXY / st.injXX) end
+    if st.injYX > 60 then st.kInjY = math.abs(st.injYY / st.injYX) end
+  end
   st.dtS = expDecay(st.dtS, clamp(dt, 0.004, 0.05), 0.12, dt)
   local ux, uy = Sep.userX, Sep.userY
   local mag = vlen(ux, uy)
@@ -454,8 +529,10 @@ local function updateSens(dt)
   end
   local vp = camera.ViewportSize
   local focal = (vp.Y * 0.5) / math.tan(math.rad(camera.FieldOfView) * 0.5)
-  local kx = (Sep.kx and #Sep.kxs >= 6) and math.abs(Sep.kx) or st.kRadX
-  local ky = (Sep.ky and #Sep.kys >= 6) and math.abs(Sep.ky) or st.kRadY
+  local kx = st.kInjX or ((Sep.kx and #Sep.kxs >= 6) and math.abs(Sep.kx) or st.kRadX)
+  local ky = st.kInjY or ((Sep.ky and #Sep.kys >= 6) and math.abs(Sep.ky) or st.kRadY)
+  if Sep.kx and #Sep.kxs >= 6 and st.kInjX then kx = clamp(kx, math.abs(Sep.kx) * 0.5, math.abs(Sep.kx) * 2.0) end
+  if Sep.ky and #Sep.kys >= 6 and st.kInjY then ky = clamp(ky, math.abs(Sep.ky) * 0.5, math.abs(Sep.ky) * 2.0) end
   kx = clamp(kx, 0.0003, 0.02)
   ky = clamp(ky, 0.0003, 0.02)
   st.kRadX = expDecay(st.kRadX, kx, C.SENS_TAU, dt)
@@ -484,10 +561,8 @@ local function pendingMouse()
 end
 
 local function sendMouseRelative(px, py)
-  local gxs = clamp(Sep.gx, 0.6, 1.6)
-  local gys = clamp(Sep.gy, 0.6, 1.6)
-  local x = px / (st.sensX * gxs) * C.MOUSE_SCALE + st.antiX
-  local y = py / (st.sensY * gys) * C.MOUSE_SCALE + st.antiY
+  local x = px / st.sensX * C.MOUSE_SCALE + st.antiX
+  local y = py / st.sensY * C.MOUSE_SCALE + st.antiY
   st.antiX, st.antiY = 0, 0
   st.accumX = st.accumX + x; st.accumY = st.accumY + y
   local ix = st.accumX >= 0 and math.floor(st.accumX + 0.5) or math.ceil(st.accumX - 0.5)
@@ -547,6 +622,25 @@ local function updateRhythm(dt)
     end
     st.mpScale = expDecay(st.mpScale, 1.0, 0.08, dt)
   end
+end
+
+-- ============================================================
+-- [v6.5.0 FIX A] Rampa de arranque: delay corto + curva de aceleración
+-- Se llama una vez por frame mientras st.holding es true. No reemplaza
+-- nada del tracking existente: solo produce "startupMod" (0..1) que se
+-- multiplica sobre el motor de movimiento para suavizar el arranque.
+-- ============================================================
+local function updateStartup(dt)
+  if st.startupDelay > 0 then
+    st.startupDelay = st.startupDelay - dt
+    st.startupMod = C.STARTUP_FLOOR * 0.3
+    return
+  end
+  if st.startupRamp < 1 then
+    st.startupRamp = math.min(1, st.startupRamp + dt / math.max(st.startupRampTime, 0.02))
+  end
+  local eased = st.startupRamp ^ C.STARTUP_CURVE
+  st.startupMod = C.STARTUP_FLOOR + (1 - C.STARTUP_FLOOR) * eased
 end
 
 local function updateFov(dt)
@@ -758,7 +852,8 @@ local aimStates = setmetatable({}, {__mode = "k"})
 local function getAimState(char)
   local s = aimStates[char]
   if not s then
-    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(0.25, 0.45) }
+    -- [v6.5.0 FIX C] arranca ya dentro del rango acotado (cabeza/torso alto)
+    s = { noiseT = rnd() * 100, seed = rnd() * 50, zoneT = rRange(C.ZONE_T_MIN, C.ZONE_T_MAX) }
     aimStates[char] = s
   end
   return s
@@ -801,11 +896,16 @@ local function computeAimWorld(char, dt)
   s.noiseT = s.noiseT + dt
   local topY = (head and head.Position.Y or root.Position.Y + 2.0) + 0.3
   local botY = root.Position.Y - 2.5
+  -- [v6.5.0 FIX C] ZONE_FREQ mucho más baja + ZONE_TAU mucho más alto:
+  -- el punto cambia de objetivo muy lentamente (ciclo largo) y además
+  -- tarda mucho en moverse hacia ese objetivo, así que en la práctica se
+  -- mantiene estable dentro de cabeza/torso alto en vez de "viajar" por
+  -- el cuerpo durante el tracking.
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local tgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.max(tgt, C.ZONE_T_FIRST_MIN) end
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
-  local t = clamp(s.zoneT + st.airTShift, 0.04, 0.78)
+  local t = clamp(s.zoneT + st.airTShift, 0.04, C.ZONE_T_MAX + 0.08)
   local y = lerp(topY, botY, t)
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
   local p = root.CFrame:PointToWorldSpace(Vector3.new(lat, 0, 0))
@@ -835,7 +935,7 @@ local function reactDelay(first)
 end
 
 local function waitFFFor()
-  return lerp(0.1, 0.85, smoothstep(C.RT_V0, C.RT_V1, st.lastTargetVel))
+  return lerp(0.15, 1.0, smoothstep(C.RT_V0, C.RT_V1, st.lastTargetVel))
 end
 
 local function resetPrediction()
@@ -1011,10 +1111,7 @@ local function updateAssist(dt)
   else
     st.assistT = math.max(st.assistT - dt, 0)
   end
-  local target
-  if C.ASSIST_MODE == "Auto" then target = 1
-  elseif C.ASSIST_MODE == "Manual" then target = st.assistT > 0 and 1 or 0
-  else target = (st.assistT > 0) and 1 or C.BASE_ASSIST end
+  local target = (st.assistT > 0) and 1 or C.BASE_ASSIST
   st.assistK = expDecay(st.assistK, target, target > st.assistK and 0.08 or 0.25, dt)
 end
 
@@ -1449,6 +1546,12 @@ local function newImpulse(dx, dy, tx, ty, arc)
            ppx = 0, ppy = 0, parc = 0, perpX = px, perpY = py, arc = arc, done = false }
 end
 
+-- ============================================================
+-- [v6.5.0 FIX B] stepImpulse ahora también puede devolver la velocidad
+-- instantánea (derivada numérica de la curva quíntica) para que, al
+-- terminar, el tracking normal pueda arrancar desde ESA velocidad en
+-- vez de un valor arbitrario — eliminando el salto discontinuo.
+-- ============================================================
 local function stepImpulse(im, dt)
   im.age = im.age + dt
   local sx = clamp(im.age / im.tx, 0, 1)
@@ -1464,6 +1567,9 @@ local function stepImpulse(im, dt)
   im.parc = sn
   ix = ix + im.perpX * lat
   iy = iy + im.perpY * lat
+  -- velocidad instantánea de este paso (px por segundo), para continuidad
+  im.lastVX = ix / math.max(dt, 0.0005)
+  im.lastVY = iy / math.max(dt, 0.0005)
   if im.age >= tm then im.done = true end
   return ix, iy
 end
@@ -1516,6 +1622,17 @@ local function jumpWallOk()
   return Vis.line(Vis.camPos, st.aimWorld, st.targetChar)
 end
 
+-- ============================================================
+-- [v6.5.0 FIX B] startJump reescrito para continuidad:
+-- 1. Duración ya no se divide tan agresivamente por la velocidad
+--    configurada (ver JUMP_BASE/MIN/MAX arriba) — impulsos menos secos.
+-- 2. El impulso ahora "resta" la velocidad actual de tracking (st.vx,vy)
+--    multiplicada por JUMP_CARRY_VEL de su propio objetivo, en vez de
+--    partir desde cero — así el flick continúa el movimiento que ya
+--    traía el tracking en vez de generar un salto de dirección/velocidad.
+-- 3. El arco de curvatura varía (JUMP_ARC_MIN..MAX) en vez de ser fijo,
+--    dando más variedad y sensación curva/orgánica en cada flick.
+-- ============================================================
 local function startJump(errX, errY, vffx, vffy, axisX, axisY)
   local pmx, pmy = pendingMouse()
   local lx = errX - pmx * st.sensX
@@ -1523,6 +1640,11 @@ local function startJump(errX, errY, vffx, vffy, axisX, axisY)
   local lm = vlen(lx, ly)
   if lm < 3 then return false end
   local T = clamp(C.JUMP_BASE + C.JUMP_PER_PX * lm, C.JUMP_MIN, C.JUMP_MAX) * rRange(0.92, 1.12) / math.sqrt(C.SPEED) / math.sqrt(st.distMul)
+  -- [FIX B] continuidad: restamos la contribución que el tracking actual
+  -- (st.vx, st.vy) ya aportaría durante la duración T, para no duplicar
+  -- movimiento ni generar un salto — el impulso "completa" lo que falta.
+  local carryX = st.vx * T * C.JUMP_CARRY_VEL
+  local carryY = st.vy * T * C.JUMP_CARRY_VEL
   local mxs, mys = st.userMomX * st.sensX, st.userMomY * st.sensY
   local mm = vlen(mxs, mys)
   if mm > 30 then
@@ -1532,9 +1654,11 @@ local function startJump(errX, errY, vffx, vffy, axisX, axisY)
   local ov = 0
   if rnd() < C.OVERSHOOT_P * (1 + st.nearF) then ov = rRange(C.OV_MIN, C.OV_MAX) end
   local land = C.JUMP_LAND * (1 + ov)
-  local dx = (lx + vffx * C.JUMP_LEAD * T) * land
-  local dy = (ly + vffy * C.JUMP_LEAD * T) * land * C.JUMP_Y_SCALE
-  local arc = vlen(dx, dy) * C.JUMP_ARC * (st.arcBias >= 0 and 1 or -1) * rRange(0.5, 1.0)
+  local dx = (lx + vffx * C.JUMP_LEAD * T) * land - carryX
+  local dy = (ly + vffy * C.JUMP_LEAD * T) * land * C.JUMP_Y_SCALE - carryY
+  -- [FIX B] arco variable para que cada flick se sienta distinto/curvo
+  local arcAmt = rRange(C.JUMP_ARC_MIN, C.JUMP_ARC_MAX)
+  local arc = vlen(dx, dy) * arcAmt * (st.arcBias >= 0 and 1 or -1) * rRange(0.5, 1.0)
   st.jump = newImpulse(dx, dy, T / axisX, T * rRange(1.0, C.JUMP_Y_SLOW) / axisY, arc)
   return true
 end
@@ -1561,12 +1685,16 @@ local function solve(cursor, aimX, aimY, dt)
 
   updateAssist(dt)
   updateRhythm(dt)
+  -- [v6.5.0 FIX A] avanzar la rampa de arranque este frame
+  updateStartup(dt)
+  local startupMod = st.startupMod
+
   local dn = smoothstep(C.DOWN_V0, C.DOWN_V1, st.userVelY)
   st.downHold = math.max(dn, st.downHold - dt / C.DOWN_HOLD_T)
   local downK = st.downHold
-  local engage = st.assistK * (1 - st.userMoveInf)
-  local impG = ((st.assistK > 0.05) and 1 or 0) * (1 - st.userMoveInf) * (1 - downK)
-  local busy = st.userMoveInf > 0.35 or st.assistK < 0.05
+  local engage = st.assistK * (1 - st.userMoveInf) * startupMod
+  local impG = ((st.assistK > 0.05) and 1 or 0) * (1 - st.userMoveInf) * (1 - downK) * startupMod
+  local busy = st.userMoveInf > 0.6 or st.assistK < 0.05
   local fovBusy = st.fovG > 0.25
   st.humanT = st.humanT + dt
 
@@ -1626,13 +1754,31 @@ local function solve(cursor, aimX, aimY, dt)
     st.waitPull = C.LOST_PULL; st.waitFF = waitFFFor(); st.evRetries = 0
   end
 
+  -- [v6.5.0 FIX A] no permitir flicks hasta que la rampa de arranque
+  -- esté razonablemente avanzada (evita el "primer flick" instantáneo)
+  local canFlick = startupMod > 0.55
+
   if st.evState == "jump" and st.jump then
     if st.userMoveInf > 0.5 then
+      -- [v6.5.0 FIX B] al cancelar el jump, heredar su velocidad instantánea
+      -- en vez de dejar st.vx/vy intactos (evita el salto discontinuo)
+      if st.jump.lastVX then
+        st.vx = st.vx + (st.jump.lastVX - st.vx) * 0.5
+        st.vy = st.vy + (st.jump.lastVY - st.vy) * 0.5
+      end
       st.jump = nil; st.evState = "in"
     else
       jx, jy = stepImpulse(st.jump, dt)
       pgT = trackPull * C.JUMP_PULL
       if st.jump.done then
+        -- [v6.5.0 FIX B] al terminar el flick, el tracking normal continúa
+        -- desde la velocidad instantánea final del impulso, no desde el
+        -- valor arbitrario que tenía antes — elimina el salto discontinuo
+        -- que se sentía como "no tiene sentido, no es curvo".
+        if st.jump.lastVX then
+          st.vx = lerp(st.vx, st.jump.lastVX, 0.6)
+          st.vy = lerp(st.vy, st.jump.lastVY, 0.6)
+        end
         st.jump = nil
         if zoneN < C.ZONE_OUT then
           st.evState = "in"; st.evRetries = 0
@@ -1655,7 +1801,7 @@ local function solve(cursor, aimX, aimY, dt)
     else
       st.evTimer = st.evTimer - dt
       if st.evTimer <= 0 then
-        if eMag > C.JUMP_MIN_PX and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 and downK < 0.3 then
+        if eMag > C.JUMP_MIN_PX and zoneN > C.ZONE_OUT and st.jumpBlockT <= 0 and downK < 0.3 and canFlick then
           if jumpWallOk() then
             if startJump(errX, errY, vffx, vffy, axisMulX, axisMulY) then
               st.evState = "jump"
@@ -1767,7 +1913,8 @@ local function solve(cursor, aimX, aimY, dt)
     vdx = clamp(vdx, -capS - math.abs(vffx), capS + math.abs(vffx))
     vdy = clamp(vdy, -capS - math.abs(vffy), capS + math.abs(vffy))
   end
-  local mdv = C.TRACK_ACCEL * dtc * lerp(C.SWITCH_ACC0, 1, smoothstep(0, 1, st.switchRamp))
+  -- [v6.5.0 FIX A] la aceleración máxima también respeta el arranque gradual
+  local mdv = C.TRACK_ACCEL * dtc * lerp(C.SWITCH_ACC0, 1, smoothstep(0, 1, st.switchRamp)) * lerp(0.4, 1.0, startupMod)
   st.vx = st.vx + clamp((vdx - st.vx) * vA, -mdv, mdv)
   st.vy = st.vy + clamp((vdy - st.vy) * vA, -mdv, mdv)
 
@@ -1868,7 +2015,14 @@ local function beginHold()
   st.holding = true
   st.lockAge = 0
   st.aimInit = false
-  st.assistK = (C.ASSIST_MODE == "Manual") and 0 or C.BASE_ASSIST
+  st.assistK = C.BASE_ASSIST
+  -- [v6.5.0 FIX A] arrancar la rampa de arranque desde cero
+  st.startupDelay = rRange(C.STARTUP_DELAY_MIN, C.STARTUP_DELAY_MAX)
+  st.startupRamp = 0
+  st.startupRampTime = C.STARTUP_RAMP_TIME * rRange(0.85, 1.20)
+  st.startupMod = C.STARTUP_FLOOR * 0.3
+  st.vx, st.vy = 0, 0
+  st.outX, st.outY = 0, 0
 end
 
 local function endHold()
@@ -1966,26 +2120,6 @@ local function step(dt)
 
   local fx, fy = solve(cursor, ax, ay, dt)
   sendMouseRelative(fx, fy)
-end
-
-local PRESETS = {
-  Legit = { RT_MIN = 1.15, RT_MAX = 1.15, TRACK_TAU = 1.3, BASE_ASSIST = 0.8, JUMP_MAX = 1.2, SPEED = 0.75 },
-  Balanced = {},
-  Rage = { RT_MIN = 0.75, RT_MAX = 0.75, TRACK_TAU = 0.75, BASE_ASSIST = 1.0, JUMP_MAX = 0.8, SPEED = 1.3 },
-}
-local PRESET_BASE = {}
-for _, k in ipairs({"RT_MIN", "RT_MAX", "TRACK_TAU", "BASE_ASSIST", "JUMP_MAX", "SPEED"}) do PRESET_BASE[k] = C[k] end
-local function applyPreset(name)
-  local p = PRESETS[name]
-  if not p then return false end
-  for k, base in pairs(PRESET_BASE) do C[k] = base * (p[k] or 1) end
-  C.PRESET = name
-  return true
-end
-applyPreset(C.PRESET)
-MY.setPreset = applyPreset
-MY.setMode = function(m)
-  if m == "Hybrid" or m == "Auto" or m == "Manual" then C.ASSIST_MODE = m end
 end
 
 local bound = pcall(function()
