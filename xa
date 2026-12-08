@@ -164,12 +164,12 @@ local C = {
   -- la sensación de velocidad es consistente sea cual sea la distancia
   -- o el FOV configurado.
   -- ============================================================
-  SCREEN_SPEED_BASE = 1.0,
+  SCREEN_SPEED_BASE = 1.3,
   SCREEN_SPEED_ZONE_BOOST = 0.55,  -- cuánto más rápido cuando el error (zoneN) es grande
   SCREEN_SPEED_ZONE_REF = 2.2,     -- zoneN de referencia para el boost máximo
 
-  TRACK_TAU = 0.2, TRACK_K_MAX = 70.0,
-  VTAU_FAR = 0.025, VTAU_NEAR = 0.032,
+  TRACK_TAU = 0.7, TRACK_K_MAX = 80.0,
+  VTAU_FAR = 0.1, VTAU_NEAR = 0.032,
   TRACK_LAG_COMP = 0.8, TRACK_ACCEL = 120000.0, TRACK_VMAX = 9000.0,
   ALPHA_MAX = 0.85, PRED_COMP = 0.9, OUT_TAU = 0.012,
   FF_GAIN = 1.0, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
@@ -194,7 +194,7 @@ local C = {
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
   ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 1.7, JUMP_MIN_PX = 24.0,
-  TRACK_PULL_MIN = 0.65, TRACK_PULL_MOVING = 0.92, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
+  TRACK_PULL_MIN = 0.65, TRACK_PULL_MOVING = 0.92, TRACK_DEAD_IN = 0.2, TRACK_DEAD_OUT = 1.0,
   CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.9,
   ARC_AMP = 0.18, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
