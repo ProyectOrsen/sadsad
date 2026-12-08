@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.5.4" }
+local MY = { dead = false, conns = {}, version = "7.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -54,6 +54,7 @@ end
 local function expDecay(cur, tgt, tau, dt) return tgt + (cur - tgt) * math.exp(-dt / math.max(tau, 1e-6)) end
 local function rRange(a, b) return a + rnd() * (b - a) end
 local function vlen(x, y) return math.sqrt(x * x + y * y) end
+local function sign(x) if x > 0 then return 1 elseif x < 0 then return -1 end return 0 end
 local function rotate2D(x, y, ang)
   local c, s = math.cos(ang), math.sin(ang)
   return x * c - y * s, x * s + y * c
@@ -87,20 +88,33 @@ local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
   BASE_ASSIST = 1.0,
-  SPEED = 16.0,
+  SPEED = 3.0,
   ASSIST_MOVE_V0 = 70.0,
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
 
+  -- Rampa de arranque (se mantiene del v6.5.0: evita el salto brusco
+  -- al apretar el botón de aim-assist)
   STARTUP_DELAY_MIN  = 0.045,
   STARTUP_DELAY_MAX  = 0.090,
-  STARTUP_RAMP_TIME  = 0.1,
+  STARTUP_RAMP_TIME  = 0.130,
   STARTUP_FLOOR      = 0.15,
   STARTUP_CURVE      = 1.6,
 
+  -- ============================================================
+  -- [v7.0.0 FIX B] TIEMPO DE REACCIÓN REAL PARA TODO EL TRACKING
+  -- Antes: react delay solo regía el timing de los flicks ("jumps");
+  -- el tracking continuo ya actuaba al ~50-60% desde el primer frame.
+  -- Ahora: reactGate escala TODO el motor de movimiento (tracking +
+  -- flicks) desde ~0 hasta 1 durante el react delay, con una curva
+  -- que no se siente ni instantánea ni perezosa.
+  -- ============================================================
+  REACT_GATE_FLOOR  = 0.08,   -- fuerza mínima durante el react delay (no cero total)
+  REACT_GATE_CURVE  = 1.35,
+
   FOV = 180, FOV_CURRENT_HYST = 1.5,
   NEAR_FOV_DIST = 45.0, NEAR_FOV_MULT = 1.3,
-  FAR_FOV_START = 250.0, FAR_FOV_END = 900.0, FAR_FOV_MIN = 0.1,
+  FAR_FOV_START = 250.0, FAR_FOV_END = 900.0, FAR_FOV_MIN = 0.4,
   RANGE_PLAYER = 1200, RANGE_NPC = 700, RANGE_JUDGE = 20, AIM_NPC = true,
   JUDGE_KEYWORDS = {"Judge", "JUDGE", "judge"},
   NPC_CACHE = 0.4,
@@ -122,97 +136,96 @@ local C = {
   LOST_MAX_TRAVEL = 70.0,
   RELEASE_MAX_PIXELS = 28,
 
-  -- [v6.5.4] TARGET SWITCHING BALANCEADO - ni muy pegajoso ni muy suelto
-  SWITCH_MIN_INTERVAL = 0.45,
-  SWITCH_DWELL = 0.14,
-  SWITCH_STEER_SPEED = 180.0,
-  STEER_HOLD_TAU = 0.35,
-  SWITCH_MARGIN = 12.0,          -- antes 18 - menos estricto para NO quedarse lockeado
-  KEEP_BONUS = 9.0,              -- antes 15 - menos pegajoso
-  SCORE_DIST_W = 0.03,
-  SWITCH_INTENT_BONUS = 60.0,
-  SWITCH_MAX_DIST_RATIO = 1.8,
-  SWITCH_DIST_SLACK = 40.0,
-  SWITCH_RAMP_T = 0.40,
-  SWITCH_K0 = 0.3,
-  SWITCH_ACC0 = 0.18,
-  SWITCH_VCAP = 260.0,
-  SWITCH_JUMP_BLOCK = 0.45,
-  RECENT_DROP_T = 0.5,
-  STICKY_GRACE = 1.0,
-  YANK_PIXELS = 250.0,
-  YANK_TIME = 0.10,
+  -- ============================================================
+  -- [v7.0.0 FIX I] ANTI-FLAPPING DE TARGET
+  -- Antes: un candidato con score apenas mejor (por SWITCH_MARGIN)
+  -- ya disparaba el cambio en el MISMO frame. Con 2+ enemigos muy
+  -- cerca en pantalla, el "mejor" candidato puede alternar frame a
+  -- frame, y cada cambio reinicia parte del estado -> se siente como
+  -- "jala a los dos a la vez". Ahora un candidato debe mantenerse
+  -- como mejor opción por varios frames consecutivos antes de que el
+  -- switch se confirme.
+  -- ============================================================
+  SWITCH_MIN_INTERVAL = 0.3, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
+  STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 9.0, KEEP_BONUS = 7.0, SCORE_DIST_W = 0.03,
+  SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
+  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.55, SWITCH_ACC0 = 0.35, SWITCH_VCAP = 260.0,
+  SWITCH_JUMP_BLOCK = 0.45, RECENT_DROP_T = 0.5,
+  SWITCH_CONFIRM_TIME = 0.085,  -- [FIX I] segundos que un candidato debe "ganar" antes de confirmar
+  STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  -- [v6.5.4] TRACKING RÁPIDO PERO CONTROLADO
-  TRACK_TAU = 0.020,
-  TRACK_K_MAX = 240.0,           -- antes 320 - BAJADO para evitar locura de cerca
-  VTAU_FAR = 0.010,
-  VTAU_NEAR = 0.016,
-  TRACK_LAG_COMP = 0.80,
-  TRACK_ACCEL = 420000.0,        -- antes 580000 - BAJADO para no pasarse
-  TRACK_VMAX = 28000.0,          -- antes 38000 - BAJADO para controlar de cerca
-  ALPHA_MAX = 0.85,              -- antes 0.88 - más conservador
-  PRED_COMP = 0.5,
-  OUT_TAU = 0.003,
+  -- ============================================================
+  -- [v7.0.0 FIX A] VELOCIDAD NORMALIZADA EN ESPACIO DE PANTALLA
+  -- Antes: trackMul/distMul escalaban según distancia 3D cruda, lo que
+  -- hacía que de cerca (studs pequeños = muchos píxeles) se sintiera
+  -- demasiado rápido, y de lejos demasiado lento/raro con FOV alto.
+  -- Ahora: el tracking usa un único factor basado en zoneN (el error ya
+  -- normalizado por el tamaño real del objetivo en pantalla), así que
+  -- la sensación de velocidad es consistente sea cual sea la distancia
+  -- o el FOV configurado.
+  -- ============================================================
+  SCREEN_SPEED_BASE = 1.0,
+  SCREEN_SPEED_ZONE_BOOST = 0.55,  -- cuánto más rápido cuando el error (zoneN) es grande
+  SCREEN_SPEED_ZONE_REF = 2.2,     -- zoneN de referencia para el boost máximo
 
-  -- [v6.5.4] NUEVO - REDUCCIÓN DE GANANCIA POR CERCANÍA
-  -- Cuando el target está cerca, los píxeles representan mucho ángulo,
-  -- entonces la ganancia tiene que bajar proporcionalmente o se vuelve loco
-  CLOSE_SLOW_ENABLE = true,
-  CLOSE_SLOW_NEAR = 25.0,        -- studs: a esta distancia o menos, ganancia mínima
-  CLOSE_SLOW_FAR = 110.0,        -- studs: a esta distancia o más, ganancia completa (1.0)
-  CLOSE_SLOW_MIN = 0.28,         -- ganancia mínima cuando está MUY cerca (28% de la normal)
-  CLOSE_SLOW_CURVE = 1.4,        -- curva: >1 = frena más suave al inicio, más fuerte al final
-
-  -- [v6.5.4] ANTI-OVERSHOOT MEJORADO - zona más grande y freno más fuerte
-  OVERSHOOT_ENABLE = true,
-  OVERSHOOT_ZONE = 38.0,         -- antes 8 - MUCHO más grande, frena antes
-  OVERSHOOT_DAMP = 0.65,         -- antes 0.35 - freno más fuerte
-  OVERSHOOT_VEL_THRESH = 60.0,   -- antes 150 - frena incluso con velocidades bajas
-  OVERSHOOT_VEL_BRAKE = 0.45,    -- NUEVO: frena directamente vx/vy (no solo la salida)
-
-  FF_GAIN = 2.2,
-  FF_FADE_BODY = 3.0,
-  FF_ACC_T = 0.18,
-
-  PRED_GAIN = 2.8,
-  PRED_CURVE_GAIN = 1.6,
-  PRED_CURVE_MAX_ANG = 0.9,
-  PRED_T_BASE = 0.18,
-  PRED_T_DIST = 0.0005,
-  PRED_T_MAX = 0.48,
-
-  Y_GAIN = 1.0, DOWN_GAIN = 1.0, Y_ASYNC_MIN = 0.85,
-  LOCK_Y_UP_T = 0.3, LOCK_Y_UP_MIN = 0.8, AIR_UP_Y_SCALE = 0.8,
+  TRACK_TAU = 0.2, TRACK_K_MAX = 70.0,
+  VTAU_FAR = 0.025, VTAU_NEAR = 0.032,
+  TRACK_LAG_COMP = 0.8, TRACK_ACCEL = 120000.0, TRACK_VMAX = 9000.0,
+  ALPHA_MAX = 0.85, PRED_COMP = 0.9, OUT_TAU = 0.012,
+  FF_GAIN = 1.0, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
+  Y_GAIN = 1.0, DOWN_GAIN = 1.0, Y_ASYNC_MIN = 0.92,
+  LOCK_Y_UP_T = 0.3, LOCK_Y_UP_MIN = 0.8, AIR_UP_Y_SCALE = 0.9,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 1.0,
   PG_ATTACK = 0.05, PG_RELEASE = 0.10,
   GAIN_SUPER = 0.9, GAIN_E0 = 25.0, GAIN_E1 = 140.0,
   GAIT_AMP = 0.05, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.92, PERSONA_MAX = 1.12,
   MPAUSE_CHANCE = 0.06, MPAUSE_SCALE = 0.8,
 
-  ANTI_RECOIL_ENABLE = true, ANTI_X = 0.5, ANTI_Y = 0.85, ANTI_MAX = 12.0,
-  ANTI_DEAD = 0.3, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
-  FIRE_HOLD_T = 0.5, RECOIL_Y_RELAX = 0.3,
+  -- ============================================================
+  -- [v7.0.0 FIX J] ANTI-RECOIL SIEMPRE ACTIVO
+  -- Antes: dependía de sostener click izquierdo (fireT) y se apagaba
+  -- entre disparos (FIRE_HOLD_T=0.5s), justo cuando el recoil residual
+  -- seguía actuando. Ahora corre en todo frame donde haya señal de
+  -- cámara detectada, sin requerir ningún botón sostenido.
+  -- ============================================================
+  ANTI_RECOIL_ENABLE = true, ANTI_X = 0.55, ANTI_Y = 0.9, ANTI_MAX = 14.0,
+  ANTI_DEAD = 0.25, ANTI_TAU = 0.018, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
+  RECOIL_Y_RELAX = 0.18,  -- [reducido: antes 0.3 relajaba demasiado el eje Y con recoil activo]
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
   ZONE_OUT = 1.1, ZONE_BOOST = 1.25, ZONE_JUMP = 1.7, JUMP_MIN_PX = 24.0,
-  TRACK_PULL_MIN = 0.55, TRACK_PULL_MOVING = 0.9, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.85,
-  ARC_AMP = 0.22, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
+  TRACK_PULL_MIN = 0.65, TRACK_PULL_MOVING = 0.92, TRACK_DEAD_IN = 0.35, TRACK_DEAD_OUT = 1.0,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.9,
+  ARC_AMP = 0.18, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.25, REST_LEAVE = 0.6, REST_DELAY = 0.25,
 
-  RT_MIN = 0.18, RT_MAX = 0.27, RT_SLOW_MUL = 1.2, RT_FAST_MUL = 0.9,
-  RT_V0 = 2.0, RT_V1 = 16.0, RT_FIRST = 0.88,
-  JUMP_RT_MULT = 1.25, JUMP_VY = 12.0,
-  FIRST_PULL = 0.5, FIRST_FF = 0.6, LOST_PULL = 0.5, LOST_FF = 0.5,
+  RT_MIN = 0.16, RT_MAX = 0.24, RT_SLOW_MUL = 1.15, RT_FAST_MUL = 0.9,
+  RT_V0 = 2.0, RT_V1 = 16.0, RT_FIRST = 0.9,
+  JUMP_RT_MULT = 1.0,  -- [v7.0.0 FIX E] ya no se alarga más el react en el aire: la predicción de
+                        -- superficie compensa, así que el salto ya no se siente "tarde"
+  JUMP_VY = 12.0,
+  FIRST_PULL = 0.0, FIRST_FF = 0.0,  -- [v7.0.0 FIX B] el primer frame arranca en 0 real; reactGate se encarga del resto
+  LOST_PULL = 0.5, LOST_FF = 0.5,
   RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
 
   JUMP_BASE = 0.095, JUMP_PER_PX = 0.00035, JUMP_MIN = 0.115, JUMP_MAX = 0.22,
   JUMP_LAND = 0.95, JUMP_ARC = 0.14, JUMP_LEAD = 0.3, JUMP_PULL = 0.25,
   JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
   JUMP_ARC_MIN = 0.10, JUMP_ARC_MAX = 0.24,
-  JUMP_CARRY_VEL = 0.55,
+  JUMP_CARRY_VEL = 0.6,
+
+  -- ============================================================
+  -- [v7.0.0 FIX C] OVERSHOOT BRAKE REAL
+  -- Cuando el error cambia de signo mientras la velocidad de tracking
+  -- sigue siendo alta en la dirección vieja (el aim "se pasó" del
+  -- objetivo), se aplica un freno proporcional a esa velocidad para
+  -- que vuelva de forma controlada en vez de rebotar u oscilar.
+  -- ============================================================
+  OVERSHOOT_BRAKE_ENABLE = true,
+  OVERSHOOT_BRAKE_MIN_VEL = 55.0,   -- velocidad mínima (px/s) para considerar overshoot
+  OVERSHOOT_BRAKE_STRENGTH = 0.62,  -- fracción de la velocidad que se frena de golpe
+  OVERSHOOT_BRAKE_TAU = 0.045,      -- qué tan rápido se aplica el freno
 
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.55, PULSE_MAX_ZONE = 1.05,
   PULSE_GAIN = 0.5, PULSE_DUR = 0.12, PULSE_T_MIN = 0.35, PULSE_T_MAX = 0.9,
@@ -220,7 +233,7 @@ local C = {
   BOOST_RATE = 2.2, BOOST_MAX = 1.6, BOOST_DECAY_TAU = 0.15,
   ADAPT_K_AMT = 0.5, ADAPT_V1 = 700.0,
   TREND_BOOST = 0.6, TREND_V0 = 30.0, TREND_V1 = 200.0,
-  CLOSE_BOOST_AMT = 1.6, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
+  CLOSE_BOOST_AMT = 1.1, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
 
   FOV_SETTLE_T = 0.35, FOV_RATE_THR = 6.0, FOV_X_SCALE = 0.7, FOV_Y_SCALE = 0.3,
 
@@ -230,22 +243,52 @@ local C = {
 
   ZONE_T_MIN = 0.07, ZONE_T_MAX = 0.40, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
   ZONE_FREQ = 0.07, ZONE_TAU = 1.1, AIM_LATERAL_VARY = 0.22, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.2, LOOSE_FREQ = 0.22, MICRO_AMP = 0.15,
+  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.2, LOOSE_FREQ = 0.22,
+
+  -- ============================================================
+  -- [v7.0.0 FIX G] MICRO-CORRECCIONES DIRIGIDAS (no solo ruido)
+  -- Antes: MICRO_AMP solo agregaba ruido fbm1 aleatorio sin relación
+  -- con el error real. Ahora, cuando el error ya es chico, se suma una
+  -- corrección dirigida de baja ganancia (apunta al error real) más un
+  -- resto de textura/ruido mucho más pequeño que antes.
+  -- ============================================================
+  MICRO_AMP = 0.05,                 -- [reducido: ahora es solo textura, no el mecanismo de precisión]
+  MICRO_CORRECT_ENABLE = true,
+  MICRO_CORRECT_RANGE = 10.0,       -- px de error por debajo del cual se activa
+  MICRO_CORRECT_GAIN = 0.35,        -- ganancia de la corrección dirigida
+  MICRO_CORRECT_TAU = 0.05,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.15,
-  PRED_V0 = 2.5, PRED_V1 = 8.0,
+  PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.32,
+  PRED_GAIN = 1.3, PRED_CURVE_GAIN = 1.3, PRED_CURVE_MAX_ANG = 0.7,
   PRED_RADIAL_KEEP = 0.12, PRED_MAX = 14.0, LEAD_SMOOTH_TAU = 0.07,
   PRED_CLOSE_NEAR = 4.0, PRED_CLOSE_FAR = 25.0, PRED_CLOSE_MIN_SCALE = 0.7,
   PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 9.0, PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
-  PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
+  PRED_RAMP_TAU = 0.18, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
   PRED_INERTIA_TAU = 0.06, PRED_INERTIA_FAST_TAU = 0.045, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.05, FF_VEL_TAU_DOWN = 0.025,
   PRED_CONFIDENCE_MIN = 0.55, PRED_CONF_TAU = 0.16, PRED_VARIANCE_MAX = 6.0, PRED_CONSISTENCY_MIN = 0.55,
   DIR_DOT = 0.55, DIR_PENALTY_T = 0.22, DIR_PENALTY = 0.45,
   PRED_LEARN_RATE = 0.04, PRED_LEARN_MIN = 0.5, PRED_LEARN_MAX = 1.8,
   PRED_LEARN_H_BASE = 0.16, PRED_LEARN_H_DIST = 0.0003, PRED_LEARN_MIN_SPEED = 4.0,
-  SURFACE_MARGIN = 1.5, SURFACE_VEL_MIN = 5.0, AIR_LEAD_FALL = 0.07, AIR_Y_MAX = 3.5,
+
+  -- ============================================================
+  -- [v7.0.0 FIX E] PREDICCIÓN VERTICAL CON SUPERFICIE REAL
+  -- Antes: solo se predecía la caída (predVy<0) con un factor chico,
+  -- y nada durante el ascenso. Ahora se calcula una parábola completa
+  -- (sube y luego cae) y se hace un raycast hacia abajo desde la
+  -- posición horizontal futura para encontrar dónde va a aterrizar,
+  -- evitando que el aim "atraviese" el suelo o se quede corto.
+  -- ============================================================
+  AIR_PREDICT_ENABLE = true,
+  AIR_LEAD_RISE = 0.09,     -- cuánto se anticipa durante el ascenso
+  AIR_LEAD_FALL = 0.11,     -- cuánto se anticipa durante la caída (antes 0.07)
+  AIR_Y_MAX = 4.0,
+  AIR_SURFACE_PROBE_DIST = 60.0,  -- distancia máxima del raycast de superficie
+  AIR_SURFACE_MARGIN = 0.6,       -- margen sobre la superficie detectada
+
+  SURFACE_MARGIN = 1.5, SURFACE_VEL_MIN = 5.0,
   TP_JUMP_STUDS = 20.0, TP_RESET_T = 0.45, PRED_SAMPLE_MAX_JUMP = 14.0, PRED_SAMPLE_MAX_VEL = 90.0,
 
   AMB_ENABLE = true, AMB_MIN_SPEED = 6.0, AMB_MIN_DIST = 12.0, AMB_MIN_PRED = 0.6, AMB_MIN_LOCK = 0.2,
@@ -263,27 +306,32 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 3000.0,
-  ERRCAP = 1.8, ERRCAP_MIN = 8.0,
+  SPEED_HARD_CAP = 1000.0, ERRCAP = 1.8, ERRCAP_MIN = 8.0,
 
   BODY_WANDER_PULL = 0.12, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
   BODY_MARGIN_X = 0.25, BODY_MARGIN_Y = 0.08,
-  NEAR_SPEED = 0.35, NEAR_D0 = 8.0, NEAR_D1 = 35.0, FAR_SLOW = 0.35, FAR_D0 = 60.0, FAR_D1 = 250.0,
-  OVERSHOOT_P = 0.3, OV_MIN = 0.03, OV_MAX = 0.08,
-  TV_LEAVE = 5.0, PERCEIVE_V0 = 1.2, PERCEIVE_V1 = 4.5, DEAD_PX = 1.5, DEAD_SENS = 0.9,
-  DOWN_V0 = 40.0, DOWN_V1 = 220.0, DOWN_HOLD_T = 0.35,
+  OVERSHOOT_P = 0.12, OV_MIN = 0.02, OV_MAX = 0.05,   -- [reducido: menos overshoot deliberado, el brake real ya lo maneja]
+  TV_LEAVE = 5.0, PERCEIVE_V0 = 1.2, PERCEIVE_V1 = 4.5,
 
-  VEL_BOOST_ENABLE = true,
-  VEL_BOOST_V0 = 6.0,
-  VEL_BOOST_V1 = 22.0,
-  VEL_BOOST_MAX = 1.55,
-  VEL_BOOST_K = 1.35,
-  VEL_BOOST_PRED = 1.25,
+  -- ============================================================
+  -- [v7.0.0 FIX F] DEADZONE EN PÍXELES ABSOLUTOS, CON TECHO REAL
+  -- Antes: DEAD_SENS=0.9 multiplicaba la sensibilidad del jugador sin
+  -- límite, así que con sens alta el deadzone podía crecer tanto que
+  -- errores pequeños pero reales quedaban "invisibles" (el mouse no
+  -- llegaba). Ahora el deadzone tiene un techo máximo fijo en píxeles.
+  -- ============================================================
+  DEAD_PX = 1.2,
+  DEAD_SENS = 0.35,      -- [reducido: antes 0.9]
+  DEAD_PX_MAX = 3.0,     -- [nuevo] techo absoluto, sin importar la sensibilidad
 
-  FOV_COMP_ENABLE = true,
-  FOV_COMP_BASE = 70.0,
-  FOV_COMP_MAX = 2.2,
-  FOV_COMP_MIN = 1.0,
+  -- ============================================================
+  -- [v7.0.0 FIX D] DESACOPLE DE MOVIMIENTO VERTICAL DEL USUARIO
+  -- downK (usado para relajar el eje Y cuando el usuario mueve el mouse
+  -- hacia abajo manualmente) ahora se calcula de la componente Y PURA,
+  -- restando la proyección sobre la dirección X para que un movimiento
+  -- lateral grande no "contamine" la detección de intención vertical.
+  -- ============================================================
+  DOWN_V0 = 55.0, DOWN_V1 = 260.0, DOWN_HOLD_T = 0.30,
 }
 
 local st = {
@@ -308,6 +356,15 @@ local st = {
 
   startupDelay = 0, startupRamp = 0, startupRampTime = 0.13, startupMod = 1,
 
+  -- [v7.0.0 FIX B] estado del react gate del tracking
+  reactGateT = 0, reactGateDur = 0.2, reactGate = 1,
+
+  -- [v7.0.0 FIX C] estado del overshoot brake
+  prevErrSignX = 0, prevErrSignY = 0,
+
+  -- [v7.0.0 FIX E] estado de predicción de salto/superficie
+  jumpApexDetected = false, jumpStartVY = 0, surfaceY = nil,
+
   vx = 0, vy = 0, pgS = 0, fgS = 0, boost = 0, rest = 0, restT = 0, wasRest = false,
   evState = "in", evTimer = 0, evRetries = 0, waitPull = 0.2, waitFF = 0.2, jumpBlockT = 0,
   jump = nil, pulse = nil, pulseTimer = 0.5,
@@ -330,14 +387,11 @@ local st = {
   probeT = 0.8, probeI = 0, sensRead = false,
   injXX = 0, injXY = 0, injYX = 0, injYY = 0, kInjX = nil, kInjY = nil,
   camHX = {0, 0, 0}, camHY = {0, 0, 0},
-  fireT = 0, lastDropT = -10, persona = 1, gaitPhase = 0, gaitPeriod = 0.35, gaitMul = 1,
+  lastDropT = -10, persona = 1, gaitPhase = 0, gaitPeriod = 0.35, gaitMul = 1,
   mpTimer = 1.0, mpHold = 0, mpScale = 1, switchV0 = 0, distMul = 1, nearF = 0, downHold = 0,
 
-  velBoostK = 1.0, velBoostPred = 1.0,
-  fovComp = 1.0,
-
-  overshootDamp = 1.0,
-  closeSlowK = 1.0,
+  -- [v7.0.0 FIX I] anti-flapping de target
+  pendBest = nil, pendBestT = 0,
 }
 
 local function medianOf(arr)
@@ -617,14 +671,15 @@ local function calibProbe(dt)
   if ok then Sep.recordSend(ix, iy) end
 end
 
+-- ============================================================
+-- [v7.0.0 FIX J] ANTI-RECOIL SIEMPRE ACTIVO
+-- Ya no depende de st.m1 ni de un "fireT" que se apague entre tiros.
+-- Corre en cada frame: si hay señal de cámara no explicada por el
+-- mouse del usuario (gx,gy de Sep), la cancela. Esto cubre el recoil
+-- tanto durante como inmediatamente después de cada disparo.
+-- ============================================================
 local function updateAntiRecoil(dt)
   if not C.ANTI_RECOIL_ENABLE then st.antiX, st.antiY = 0, 0 return end
-  st.fireT = st.m1 and C.FIRE_HOLD_T or math.max(st.fireT - dt, 0)
-  if st.fireT <= 0 then
-    st.recoilX = expDecay(st.recoilX, 0, 0.05, dt)
-    st.recoilY = expDecay(st.recoilY, 0, 0.05, dt)
-    return
-  end
   local gx, gy = Sep.gamePxX or 0, Sep.gamePxY or 0
   if math.abs(gx) < C.ANTI_DEAD then gx = 0 end
   if math.abs(gy) < C.ANTI_DEAD then gy = 0 end
@@ -668,29 +723,18 @@ local function updateStartup(dt)
   st.startupMod = C.STARTUP_FLOOR + (1 - C.STARTUP_FLOOR) * eased
 end
 
-local function updateVelBoost(dt)
-  if not C.VEL_BOOST_ENABLE then
-    st.velBoostK = 1.0
-    st.velBoostPred = 1.0
-    return
-  end
-  local tv = st.lastTargetVel or 0
-  local t = smoothstep(C.VEL_BOOST_V0, C.VEL_BOOST_V1, tv)
-  local targetK = lerp(1.0, C.VEL_BOOST_K, t)
-  local targetPred = lerp(1.0, C.VEL_BOOST_PRED, t)
-  st.velBoostK = expDecay(st.velBoostK, targetK, 0.12, dt)
-  st.velBoostPred = expDecay(st.velBoostPred, targetPred, 0.12, dt)
-end
-
-local function updateFovComp(dt)
-  if not C.FOV_COMP_ENABLE then
-    st.fovComp = 1.0
-    return
-  end
-  local fov = camera.FieldOfView
-  local ratio = fov / C.FOV_COMP_BASE
-  local target = lerp(C.FOV_COMP_MIN, C.FOV_COMP_MAX, smoothstep(1.0, 2.0, ratio))
-  st.fovComp = expDecay(st.fovComp, target, 0.15, dt)
+-- ============================================================
+-- [v7.0.0 FIX B] REACT GATE: escala TODO el motor de movimiento
+-- (tracking + flicks) durante el tiempo de reacción tras adquirir
+-- un target nuevo. A diferencia del startup (que suaviza el inicio
+-- de CADA hold), esto simula el tiempo que tarda un humano en
+-- reaccionar a un NUEVO objetivo específico.
+-- ============================================================
+local function updateReactGate(dt)
+  st.reactGateT = st.reactGateT + dt
+  local t = clamp(st.reactGateT / math.max(st.reactGateDur, 0.001), 0, 1)
+  local eased = t ^ C.REACT_GATE_CURVE
+  st.reactGate = C.REACT_GATE_FLOOR + (1 - C.REACT_GATE_FLOOR) * eased
 end
 
 local function updateFov(dt)
@@ -838,6 +882,26 @@ function Vis.wallDist(char, origin, vec)
   return nil
 end
 
+-- [v7.0.0 FIX E] raycast hacia abajo para encontrar la superficie real
+-- bajo una posición horizontal futura del objetivo (dónde va a aterrizar)
+function Vis.groundBelow(char, pos, maxDist)
+  local rp = Vis.rpWall
+  if not rp then
+    rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.IgnoreWater = true
+    pcall(function() rp.RespectCanCollide = true end)
+    Vis.rpWall = rp
+  end
+  local ex = {}
+  if char then ex[#ex + 1] = char end
+  if player.Character then ex[#ex + 1] = player.Character end
+  rp.FilterDescendantsInstances = ex
+  local res = workspace:Raycast(pos, Vector3.new(0, -(maxDist or 60), 0), rp)
+  if res then return res.Position.Y end
+  return nil
+end
+
 local function findFolders(root, path, i)
   if i > #path then return {root} end
   local found = {}
@@ -982,16 +1046,28 @@ local function waitFFFor()
   return lerp(0.15, 1.0, smoothstep(C.RT_V0, C.RT_V1, st.lastTargetVel))
 end
 
-local function resetPrediction()
+-- ============================================================
+-- [v7.0.0 FIX H] PRESERVAR PREDICCIÓN DE VELOCIDAD DEL ENEMIGO
+-- resetPrediction ahora recibe un flag "keepVelocity": cuando es true
+-- (reconquistar el MISMO personaje tras perderlo un instante, o un
+-- simple refresh), se conserva predVx/predVz/ffVx/ffVz/predInit — solo
+-- se limpia el historial de posiciones (hist) para que el cálculo de
+-- velocidad no mezcle muestras con un salto de tiempo grande.
+-- ============================================================
+local function resetPrediction(keepVelocity)
   st.hist = {}; st.kinInit = false; st.lastHistPos = nil; st.lastHistTime = 0
-  st.predInit = false; st.predVx, st.predVz, st.predVy = 0, 0, 0
-  st.ffVx, st.ffVz = 0, 0; st.lastTargetVel = 0; st.predVar = 0
+  if not keepVelocity then
+    st.predInit = false; st.predVx, st.predVz, st.predVy = 0, 0, 0
+    st.ffVx, st.ffVz = 0, 0
+  end
+  st.lastTargetVel = vlen(st.predVx, st.predVz)
+  st.predVar = 0
   st.predConf = 1; st.predLog = {}; st.dirChangeT = 0
   st.lastDirSet = false; st.tpIgnore = 0; st.lastTargetPos = nil
   st.kinAx, st.kinAz, st.omega = 0, 0, 0
   st.amb = {active = false}; st.ambW = 0; st.ambCd = 0; st.ambPos = nil
   st.leadV = Vector3.zero
-  st.velBoostK = 1.0; st.velBoostPred = 1.0
+  st.jumpApexDetected = false; st.jumpStartVY = 0; st.surfaceY = nil
 end
 
 local function dropTarget()
@@ -1006,11 +1082,14 @@ local function dropTarget()
   st.lostTimer = 0; st.lostTravel = 0
 end
 
-local function acquireTarget(chosen, wasExisting)
+local function acquireTarget(chosen, wasExisting, sameChar)
   st.target = chosen.head; st.targetChar = chosen.char
   st.targetWorldD = chosen.wd
-  resetPrediction()
-  aimStates[chosen.char] = nil
+  -- [v7.0.0 FIX H] si es el MISMO personaje que ya se estaba trackeando
+  -- (reconquista tras perderlo un instante), preservar la velocidad
+  -- estimada en vez de empezar de cero.
+  resetPrediction(sameChar == true)
+  if not sameChar then aimStates[chosen.char] = nil end
   st.targetAirborne = false; st.airTShift = 0
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.boost = 0; st.rest = 0; st.restT = 0; st.wasRest = false
@@ -1020,15 +1099,29 @@ local function acquireTarget(chosen, wasExisting)
   st.arcBias = (rnd() < 0.5 and -1 or 1) * rRange(0.35, 0.9)
   st.evRetries = 0
   st.persona = rRange(C.PERSONA_MIN, C.PERSONA_MAX)
+  st.prevErrSignX, st.prevErrSignY = 0, 0
+
+  -- [v7.0.0 FIX B] iniciar el react gate: un target NUEVO (no el mismo
+  -- personaje reconquistado al toque) dispara el tiempo de reacción real
+  st.reactGateT = 0
+  st.reactGateDur = reactDelay(not wasExisting)
+
   if wasExisting then
     st.evState = "in"; st.evTimer = 0; st.switchRamp = 0
+    -- [v7.0.0 FIX K] velocidad continua: NO se resetea st.vx/vy al
+    -- cambiar de target. switchV0 guarda la magnitud para los topes
+    -- de velocidad durante la rampa de switch, pero el vector real
+    -- (st.vx, st.vy) sigue siendo el que ya traía el tracking.
     st.switchV0 = vlen(st.vx, st.vy)
     st.jumpBlockT = C.SWITCH_JUMP_BLOCK
   else
     st.evState = "wait"
     st.lockAge = 0
-    st.evTimer = reactDelay(true); st.waitPull = C.FIRST_PULL; st.waitFF = C.FIRST_FF; st.switchRamp = 1
-    st.vx, st.vy = 0, 0
+    st.evTimer = 0  -- [FIX B] el react gate ya hace este trabajo; evTimer de jumps se mantiene corto
+    st.waitPull = C.FIRST_PULL; st.waitFF = C.FIRST_FF; st.switchRamp = 1
+    -- target realmente nuevo (no reconquista): aquí sí tiene sentido
+    -- arrancar de cero porque no había ningún tracking previo relevante
+    if not sameChar then st.vx, st.vy = 0, 0 end
   end
   st.lostTimer = 0; st.lostTravel = 0; st.hideTravel = 0
   st.lastValidTime = clock(); st.lastVisTime = clock()
@@ -1195,6 +1288,7 @@ local function selectTarget(cursor, dt)
   end
 
   if #c == 0 then
+    st.pendBest = nil; st.pendBestT = 0
     if st.target and st.targetChar and st.targetChar.Parent then
       local grace = st.userRelease and 0 or C.STICKY_GRACE
       if (clock() - st.lastValidTime) < grace then return end
@@ -1208,35 +1302,62 @@ local function selectTarget(cursor, dt)
     st.targetWorldD = best.wd
     st.lastValidTime = clock()
     if best.trueVisible then st.lastVisTime = clock() end
+    st.pendBest = nil; st.pendBestT = 0
     return
   end
 
   local shouldSwitch = false
+  local marginOk = false
   if not st.target or not st.targetChar or not st.targetChar.Parent then
     shouldSwitch = true
+    marginOk = true
   else
     local curScore, curVis, found = nil, true, false
     for _, cd in ipairs(c) do
       if cd.char == st.targetChar then curScore = cd.score; curVis = cd.trueVisible; found = true break end
     end
     if not found then
-      if (clock() - st.lastValidTime) > 0.3 and (steerH > 0.3 or st.userRelease) then shouldSwitch = true end
+      if (clock() - st.lastValidTime) > 0.3 and (steerH > 0.3 or st.userRelease) then
+        shouldSwitch = true; marginOk = true
+      end
     elseif best.score + C.SWITCH_MARGIN * (1 - steerH) < curScore and (steerH > 0.12 or not curVis or st.userRelease) then
-      shouldSwitch = true
+      shouldSwitch = true; marginOk = true
     end
   end
 
-  if shouldSwitch and st.target and st.targetChar and st.targetChar.Parent then
-    if st.pendChar == best.char then st.pendT = st.pendT + dt else st.pendChar = best.char; st.pendT = 0 end
-    if st.pendT < C.SWITCH_DWELL * (1 - 0.85 * steerH) and not st.userRelease then shouldSwitch = false end
-    if (clock() - st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL then shouldSwitch = false end
-  elseif not shouldSwitch then
-    st.pendChar = nil; st.pendT = 0
+  -- ============================================================
+  -- [v7.0.0 FIX I] ANTI-FLAPPING: el candidato ganador debe mantenerse
+  -- como "mejor opción" durante SWITCH_CONFIRM_TIME segundos seguidos
+  -- (no solo en el frame actual) antes de confirmar el cambio. Si en
+  -- el medio aparece otro candidato distinto como mejor, el contador
+  -- se reinicia. Esto elimina el "jala a los dos a la vez" cuando hay
+  -- 2+ enemigos muy cerca en pantalla con scores parecidos.
+  -- ============================================================
+  if shouldSwitch and marginOk then
+    if st.pendBest == best.char then
+      st.pendBestT = st.pendBestT + dt
+    else
+      st.pendBest = best.char
+      st.pendBestT = 0
+    end
+    local confirmTime = C.SWITCH_CONFIRM_TIME * (1 - 0.85 * steerH)
+    if st.userRelease then confirmTime = 0 end  -- intención fuerte del usuario: confirmar ya
+    if st.pendBestT < confirmTime then
+      shouldSwitch = false
+    end
+  else
+    st.pendBest = nil; st.pendBestT = 0
+  end
+
+  if (clock() - st.lastSwitchTime) < C.SWITCH_MIN_INTERVAL and not st.userRelease then
+    shouldSwitch = false
   end
 
   if shouldSwitch then
-    acquireTarget(best, st.target ~= nil or (clock() - st.lastDropT) < C.RECENT_DROP_T)
+    local sameChar = (st.targetChar == best.char)
+    acquireTarget(best, st.target ~= nil or (clock() - st.lastDropT) < C.RECENT_DROP_T, sameChar)
     st.lastSwitchTime = clock()
+    st.pendBest = nil; st.pendBestT = 0
   end
 end
 
@@ -1248,7 +1369,6 @@ local function pushHistory(rootPos)
       local jump = (rootPos - st.lastHistPos).Magnitude
       if jump > C.PRED_SAMPLE_MAX_JUMP or jump / dt_ > C.PRED_SAMPLE_MAX_VEL then
         st.hist = {}; st.predLog = {}; st.kinInit = false; st.tpIgnore = C.TP_RESET_T
-        st.predInit = false; st.predVx, st.predVz = 0, 0
         st.lastHistPos = rootPos; st.lastHistTime = t
         table.insert(st.hist, {pos = rootPos, t = t})
         return
@@ -1265,7 +1385,14 @@ local function updateKin(pos, t)
   local px0, py0, pz0 = pos.X, pos.Y, pos.Z
   if not st.kinInit then
     st.kinX, st.kinY, st.kinZ = px0, py0, pz0
-    st.kinVX, st.kinVY, st.kinVZ = 0, 0, 0
+    -- [v7.0.0 FIX H] si ya traíamos una velocidad preservada (reconquista
+    -- del mismo personaje), arrancar el filtro kinemático DESDE ESA
+    -- velocidad en vez de 0 — evita el "empezar desde 0 cada rato".
+    if st.predInit then
+      st.kinVX, st.kinVY, st.kinVZ = st.predVx, st.predVy, st.predVz
+    else
+      st.kinVX, st.kinVY, st.kinVZ = 0, 0, 0
+    end
     st.kinLastT = t
     st.kinLastPos = {px0, py0, pz0}
     st.kinInit = true
@@ -1411,7 +1538,36 @@ local function computeLead(dt, rootPos)
   local pvx, pvz = lateralizeVel(st.predVx, st.predVz)
   local vmag = math.sqrt(pvx * pvx + pvz * pvz)
   local py = 0
-  if st.targetAirborne and st.predVy < 0 then py = clamp(st.predVy * C.AIR_LEAD_FALL, -C.AIR_Y_MAX, 0) end
+
+  -- ============================================================
+  -- [v7.0.0 FIX E] PREDICCIÓN VERTICAL COMPLETA + SUPERFICIE
+  -- Antes solo se predecía la caída. Ahora se cubre tanto el ascenso
+  -- como la caída, y se busca la superficie real bajo la posición
+  -- horizontal futura del objetivo para no "pasarse" ni quedarse corto.
+  -- ============================================================
+  if C.AIR_PREDICT_ENABLE and st.targetAirborne then
+    if st.predVy > 0 then
+      py = clamp(st.predVy * C.AIR_LEAD_RISE, 0, C.AIR_Y_MAX)
+    elseif st.predVy < 0 then
+      py = clamp(st.predVy * C.AIR_LEAD_FALL, -C.AIR_Y_MAX, 0)
+    end
+    -- buscar superficie bajo la posición horizontal actual + un poco
+    -- de adelanto horizontal, para que el aim no "atraviese" el suelo
+    if vmag > 0.5 then
+      local aheadT = 0.12
+      local futurePos = rootPos + Vector3.new(pvx * aheadT, 0, pvz * aheadT)
+      local ground = Vis.groundBelow(st.targetChar, futurePos + Vector3.new(0, 1, 0), C.AIR_SURFACE_PROBE_DIST)
+      if ground then
+        st.surfaceY = ground
+        local projectedY = rootPos.Y + py
+        local minY = ground + C.AIR_SURFACE_MARGIN - rootPos.Y
+        if py < minY then py = minY end
+      end
+    end
+  else
+    st.surfaceY = nil
+  end
+
   local gate = smoothstep(C.PRED_V0, C.PRED_V1, vmag) * smoothstep(C.PRED_CONSIST_GATE0, C.PRED_CONSIST_GATE1, st.predictability)
   if gate <= 0.001 then return Vector3.new(0, py, 0), 0 end
   local ramp = 1 - math.exp(-st.lockAge / C.PRED_RAMP_TAU)
@@ -1421,7 +1577,7 @@ local function computeLead(dt, rootPos)
   if math.abs(ang) > 0.001 then vdx, vdz = rotate2D(vdx, vdz, ang) end
   local aAlong = st.kinAx * vdx + st.kinAz * vdz
   local vproj = clamp(vmag + aAlong * tau * 0.5, 0, vmag * 1.15)
-  local lead = vproj * tau * gate * st.predConf * ramp * st.predLearn * C.PRED_GAIN * st.velBoostPred
+  local lead = vproj * tau * gate * st.predConf * ramp * st.predLearn * C.PRED_GAIN
   lead = math.min(lead, vmag * tau * C.PRED_GAIN * 1.25, C.PRED_MAX)
   local farT = smoothstep(C.PRED_FAR_START, C.PRED_FAR_END, st.targetWorldD or 0)
   lead = math.min(lead, lerp(C.PRED_BODY_CAP, C.PRED_BODY_CAP_FAR, farT))
@@ -1457,7 +1613,7 @@ local function updateAmbush(dt, rootPos, baseY, dist)
       st.amb = {active = false}
       st.ambCd = C.AMB_COOLDOWN
       if why ~= "arrive" then
-        st.evState = "wait"; st.evTimer = reactDelay(false) * 0.7
+        st.evState = "wait"; st.evTimer = 0
         st.waitPull = C.LOST_PULL; st.waitFF = waitFFFor(); st.evRetries = 0
       end
     end
@@ -1476,10 +1632,10 @@ local function updateAmbush(dt, rootPos, baseY, dist)
       if Vis.line(Vis.camPos, pos, st.targetChar) then
         st.amb = {active = true, pos = pos, t = 0, minD = len}
         st.ambPos = pos
-        st.evState = "wait"; st.evTimer = reactDelay(false) * 0.8
+        st.evState = "wait"; st.evTimer = 0
         st.waitPull = C.LOST_PULL; st.waitFF = 0.1; st.evRetries = 0
       else
-        st.ambCd = 0.1
+        st.ambCd = 0.4
       end
     else
       st.ambCd = 0.5
@@ -1697,12 +1853,6 @@ local function solve(cursor, aimX, aimY, dt)
   local halfH = clamp(C.ZONE_H * pxPerStud, C.ZONE_MIN_PX * 1.5, C.ZONE_MAX_H)
   local zoneN = math.sqrt((errX / halfW) ^ 2 + (errY / halfH) ^ 2)
   st.zoneN = zoneN
-  local nearF = 1 - smoothstep(C.NEAR_D0, C.NEAR_D1, dist)
-  local cursorNear = 1 - smoothstep(halfW * 1.5, halfW * 4, eMag)
-  local farF = smoothstep(C.FAR_D0, C.FAR_D1, dist) * (1 - cursorNear)
-  local trackMul = 1 + C.NEAR_SPEED * nearF
-  local distMul = trackMul * (1 - C.FAR_SLOW * farF)
-  st.distMul, st.nearF = distMul, nearF
   local tv = st.lastTargetVel
   local moving = tv > C.REST_VEL * 1.5
 
@@ -1711,23 +1861,41 @@ local function solve(cursor, aimX, aimY, dt)
   updateStartup(dt)
   local startupMod = st.startupMod
 
-  updateVelBoost(dt)
-  updateFovComp(dt)
+  -- [v7.0.0 FIX B] avanzar y aplicar el react gate (tracking + flicks)
+  updateReactGate(dt)
+  local reactGate = st.reactGate
 
-  -- [v6.5.4] calcular factor de reducción por cercanía
-  local closeSlowK = 1.0
-  if C.CLOSE_SLOW_ENABLE then
-    local t = clamp((dist - C.CLOSE_SLOW_NEAR) / math.max(C.CLOSE_SLOW_FAR - C.CLOSE_SLOW_NEAR, 1), 0, 1)
-    local eased = t ^ C.CLOSE_SLOW_CURVE
-    closeSlowK = C.CLOSE_SLOW_MIN + (1 - C.CLOSE_SLOW_MIN) * eased
+  -- ============================================================
+  -- [v7.0.0 FIX A] VELOCIDAD NORMALIZADA EN PANTALLA
+  -- En vez de trackMul/distMul basados en distancia 3D cruda, usamos
+  -- un único factor derivado de zoneN (ya normalizado por el tamaño
+  -- real del objetivo en pantalla, vía halfW/halfH). Así la sensación
+  -- de velocidad es consistente sin importar FOV ni distancia.
+  -- ============================================================
+  local screenSpeedK = C.SCREEN_SPEED_BASE +
+    C.SCREEN_SPEED_ZONE_BOOST * smoothstep(0, C.SCREEN_SPEED_ZONE_REF, zoneN)
+  st.distMul = screenSpeedK  -- se mantiene el nombre por compatibilidad con otras partes
+  local distMul = screenSpeedK
+  st.nearF = smoothstep(0.4, 0, zoneN)  -- "cerca del centro de la zona" para efectos de precisión
+
+  -- ============================================================
+  -- [v7.0.0 FIX D] downK desacoplado del movimiento lateral
+  -- Se usa solo la componente de userVelY que no es explicada por una
+  -- posible fuga de userVelX (proyección ortogonal simple): si el
+  -- usuario mueve mayormente en X, la contribución a "abajo" cae a 0.
+  -- ============================================================
+  local velMagXY = vlen(st.userVelX, st.userVelY)
+  local pureDownY = st.userVelY
+  if velMagXY > 1 then
+    local ratio = math.abs(st.userVelY) / velMagXY  -- 1 = movimiento puramente vertical
+    pureDownY = st.userVelY * smoothstep(0.35, 0.8, ratio)
   end
-  st.closeSlowK = expDecay(st.closeSlowK, closeSlowK, 0.10, dt)
-
-  local dn = smoothstep(C.DOWN_V0, C.DOWN_V1, st.userVelY)
+  local dn = smoothstep(C.DOWN_V0, C.DOWN_V1, pureDownY)
   st.downHold = math.max(dn, st.downHold - dt / C.DOWN_HOLD_T)
   local downK = st.downHold
-  local engage = st.assistK * (1 - st.userMoveInf) * startupMod
-  local impG = ((st.assistK > 0.05) and 1 or 0) * (1 - st.userMoveInf) * (1 - downK) * startupMod
+
+  local engage = st.assistK * (1 - st.userMoveInf) * startupMod * reactGate
+  local impG = ((st.assistK > 0.05) and 1 or 0) * (1 - st.userMoveInf) * (1 - downK) * startupMod * reactGate
   local busy = st.userMoveInf > 0.6 or st.assistK < 0.05
   local fovBusy = st.fovG > 0.25
   st.humanT = st.humanT + dt
@@ -1757,8 +1925,7 @@ local function solve(cursor, aimX, aimY, dt)
     if p0.Z > 0 and p1.Z > 0 then
       local fade = 1 - smoothstep(fadeS, fadeE, eMag)
       local perceive = smoothstep(C.PERCEIVE_V0, C.PERCEIVE_V1, st.lastTargetVel)
-      -- [v6.5.4] feedforward también respeta closeSlowK
-      local ffs = C.FF_GAIN * (0.88 + 0.12 * st.predConf) * fade * (1 - st.ambW) * perceive * st.velBoostPred * st.fovComp * st.closeSlowK
+      local ffs = C.FF_GAIN * (0.88 + 0.12 * st.predConf) * fade * (1 - st.ambW) * perceive
       vffx = (p1.X - p0.X) / 0.05 * ffs
       vffy = (p1.Y - p0.Y) / 0.05 * ffs
     end
@@ -1785,11 +1952,11 @@ local function solve(cursor, aimX, aimY, dt)
   if (busy or fovBusy) and st.evState ~= "jump" then st.evState = "in" end
 
   if startEvent and st.evState == "in" and not busy and not fovBusy then
-    st.evState = "wait"; st.evTimer = reactDelay(false)
+    st.evState = "wait"; st.evTimer = reactDelay(false) * 0.5  -- reaccion mas corta a re-movimientos del MISMO target
     st.waitPull = C.LOST_PULL; st.waitFF = waitFFFor(); st.evRetries = 0
   end
 
-  local canFlick = startupMod > 0.55
+  local canFlick = startupMod > 0.55 and reactGate > 0.5
 
   if st.evState == "jump" and st.jump then
     if st.userMoveInf > 0.5 then
@@ -1845,7 +2012,7 @@ local function solve(cursor, aimX, aimY, dt)
     end
   elseif st.evState == "in" and zoneN > C.ZONE_JUMP and eMag > C.JUMP_MIN_PX
          and st.jumpBlockT <= 0 and not fovBusy and not busy then
-    st.evState = "wait"; st.evTimer = reactDelay(st.lockAge < 0.8)
+    st.evState = "wait"; st.evTimer = reactDelay(st.lockAge < 0.8) * 0.6
     st.waitPull = C.LOST_PULL; st.waitFF = waitFFFor(); st.evRetries = 0
   end
 
@@ -1866,12 +2033,12 @@ local function solve(cursor, aimX, aimY, dt)
     else
       st.pulseTimer = st.pulseTimer - dt
       if st.pulseTimer <= 0 then
-        st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX) / (1 + 0.8 * nearF)
+        st.pulseTimer = rRange(C.PULSE_T_MIN, C.PULSE_T_MAX) / (1 + 0.8 * st.nearF)
         if st.evState == "in" and st.rest < 0.3 and impG > 0.4 and st.userMoveInf < 0.05 and st.fovG < 0.25
            and zoneN > C.PULSE_MIN_ZONE and zoneN < C.PULSE_MAX_ZONE and eMag > 4 then
           local pmx, pmy = pendingMouse()
           local lx, ly = errX - pmx * st.sensX, errY - pmy * st.sensY
-          local m = C.PULSE_GAIN * rRange(0.7, 1.3) * (1 + 0.4 * nearF)
+          local m = C.PULSE_GAIN * rRange(0.7, 1.3) * (1 + 0.4 * st.nearF)
           st.pulse = newImpulse(lx * m, ly * m * C.JUMP_Y_SCALE, C.PULSE_DUR, C.PULSE_DUR * 1.15, 0)
         end
       end
@@ -1886,8 +2053,10 @@ local function solve(cursor, aimX, aimY, dt)
   local arcN = fbm1(st.humanT * C.ARC_FREQ, 210, 2) * (1 - C.ARC_BIAS_W) + st.arcBias * C.ARC_BIAS_W
   local arc = arcN * C.ARC_AMP * eMag * smoothstep(C.ARC_NEAR, C.ARC_FAR, eMag) * restK
   local sErrX, sErrY = errX - ny * arc, errY + nx * arc
-  local dbX = math.max(C.DEAD_PX, C.DEAD_SENS * st.sensX)
-  local dbY = math.max(C.DEAD_PX, C.DEAD_SENS * st.sensY)
+
+  -- [v7.0.0 FIX F] deadzone en píxeles absolutos con techo real
+  local dbX = clamp(math.max(C.DEAD_PX, C.DEAD_SENS * st.sensX), 0, C.DEAD_PX_MAX)
+  local dbY = clamp(math.max(C.DEAD_PX, C.DEAD_SENS * st.sensY), 0, C.DEAD_PX_MAX)
   local sdx = sErrX - clamp(sErrX, -dbX, dbX)
   local sdy = sErrY - clamp(sErrY, -dbY, dbY)
 
@@ -1906,9 +2075,8 @@ local function solve(cursor, aimX, aimY, dt)
   local assistMul = 1 + C.ASSIST_MOVE_GAIN * ((st.assistT > 0) and 1 or 0)
   local sup = 1 + C.GAIN_SUPER * smoothstep(C.GAIN_E0, C.GAIN_E1, eMag)
   local rhythm = st.gaitMul * ((moving and st.mpScale) or 1) * st.persona
-  -- [v6.5.4] kScale y kMax aplican closeSlowK - de cerca la ganancia baja
-  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * sup * rhythm * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * trackMul * C.SPEED * st.velBoostK * st.fovComp * st.closeSlowK
-  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * C.SPEED * st.velBoostK * st.fovComp * st.closeSlowK
+  local kScale = (1 / C.TRACK_TAU) * st.pgS * adapt * sup * rhythm * (1 + st.boost + trendB + closeB) * assistMul * switchK * engage * distMul * C.SPEED
+  local kMax = C.TRACK_K_MAX * (1 + 0.6 * closeB) * distMul * C.SPEED
 
   local kxMul = lerp(1, C.FOV_X_SCALE, st.fovG)
   local kyMul = lerp(1, C.FOV_Y_SCALE, st.fovG)
@@ -1919,7 +2087,7 @@ local function solve(cursor, aimX, aimY, dt)
   end
   local yAsync = lerp(C.Y_ASYNC_MIN, 1, 1 - smoothstep(0.3, 1.2, math.abs(errX) / halfW))
   local recoilBusy = smoothstep(0.5, 3.0, vlen(st.recoilX, st.recoilY))
-  local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync * (1 - C.RECOIL_Y_RELAX * recoilBusy) * ((errY < 0) and (1 - 0.7 * downK) or 1)
+  local yMul = kyMul * upMul * C.Y_GAIN * (errY > 0 and C.DOWN_GAIN or 1) * yAsync * (1 - C.RECOIL_Y_RELAX * recoilBusy) * ((errY < 0) and (1 - 0.6 * downK) or 1)
 
   local kx = math.min(kScale * axisMulX * kxMul, kMax)
   local ky = math.min(kScale * axisMulY * yMul, kMax)
@@ -1934,17 +2102,36 @@ local function solve(cursor, aimX, aimY, dt)
   local axA = math.min(1 - math.exp(-kx * dtc), C.ALPHA_MAX)
   local ayA = math.min(1 - math.exp(-ky * dtc), C.ALPHA_MAX)
   local vdx = clamp(exEff * (axA / dtc) + vffx * ffG, -C.TRACK_VMAX, C.TRACK_VMAX)
-  local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul * ((vffy < 0) and (1 - 0.5 * downK) or 1), -C.TRACK_VMAX, C.TRACK_VMAX)
+  local vdy = clamp(eyEff * (ayA / dtc) + vffy * ffG * kyMul * ((vffy < 0) and (1 - 0.4 * downK) or 1), -C.TRACK_VMAX, C.TRACK_VMAX)
   local vA = 1 - math.exp(-dtc / vtau)
   if st.switchRamp < 1 then
     local capS = lerp(math.max(C.SWITCH_VCAP, st.switchV0 * 1.15), C.TRACK_VMAX, smoothstep(0.55, 1.0, st.switchRamp))
     vdx = clamp(vdx, -capS - math.abs(vffx), capS + math.abs(vffx))
     vdy = clamp(vdy, -capS - math.abs(vffy), capS + math.abs(vffy))
   end
-  -- [v6.5.4] aceleración también respeta closeSlowK
-  local mdv = C.TRACK_ACCEL * dtc * lerp(C.SWITCH_ACC0, 1, smoothstep(0, 1, st.switchRamp)) * lerp(0.4, 1.0, startupMod) * st.closeSlowK
+  local mdv = C.TRACK_ACCEL * dtc * lerp(C.SWITCH_ACC0, 1, smoothstep(0, 1, st.switchRamp)) * lerp(0.4, 1.0, startupMod) * lerp(0.35, 1.0, reactGate)
   st.vx = st.vx + clamp((vdx - st.vx) * vA, -mdv, mdv)
   st.vy = st.vy + clamp((vdy - st.vy) * vA, -mdv, mdv)
+
+  -- ============================================================
+  -- [v7.0.0 FIX C] OVERSHOOT BRAKE REAL
+  -- Si el signo del error se invirtió respecto al frame anterior Y la
+  -- velocidad de tracking sigue siendo alta, significa que el aim "se
+  -- pasó" del objetivo. Se frena esa velocidad proporcionalmente para
+  -- que vuelva de forma controlada (no oscile, no rebote).
+  -- ============================================================
+  if C.OVERSHOOT_BRAKE_ENABLE then
+    local curSignX, curSignY = sign(errX), sign(errY)
+    if st.prevErrSignX ~= 0 and curSignX ~= 0 and curSignX ~= st.prevErrSignX and math.abs(st.vx) > C.OVERSHOOT_BRAKE_MIN_VEL then
+      local brakeA = 1 - math.exp(-dt / C.OVERSHOOT_BRAKE_TAU)
+      st.vx = st.vx * (1 - C.OVERSHOOT_BRAKE_STRENGTH * brakeA)
+    end
+    if st.prevErrSignY ~= 0 and curSignY ~= 0 and curSignY ~= st.prevErrSignY and math.abs(st.vy) > C.OVERSHOOT_BRAKE_MIN_VEL then
+      local brakeA = 1 - math.exp(-dt / C.OVERSHOOT_BRAKE_TAU)
+      st.vy = st.vy * (1 - C.OVERSHOOT_BRAKE_STRENGTH * brakeA)
+    end
+    st.prevErrSignX, st.prevErrSignY = curSignX, curSignY
+  end
 
   if st.userMoveInf > 0.02 then
     local mxs, mys = st.userMomX * st.sensX, st.userMomY * st.sensY
@@ -1966,8 +2153,23 @@ local function solve(cursor, aimX, aimY, dt)
   local fx = st.vx * st.dtS + (jx + pulseX + nvx) * impG
   local fy = st.vy * st.dtS + (jy + pulseY + nvy) * impG
 
+  -- ============================================================
+  -- [v7.0.0 FIX G] MICRO-CORRECCIONES DIRIGIDAS
+  -- Cuando el error ya es chico, se suma una corrección dirigida de
+  -- baja ganancia (apunta hacia el error real) en vez de depender solo
+  -- del ruido aleatorio — esto arregla precisión fina de verdad.
+  -- ============================================================
+  if C.MICRO_CORRECT_ENABLE and eMag > 0.1 and eMag < C.MICRO_CORRECT_RANGE then
+    local microT = 1 - smoothstep(0, C.MICRO_CORRECT_RANGE, eMag)
+    local mcx = errX * C.MICRO_CORRECT_GAIN * microT
+    local mcy = errY * C.MICRO_CORRECT_GAIN * microT
+    local mcA = 1 - math.exp(-dt / C.MICRO_CORRECT_TAU)
+    fx = fx + mcx * mcA * reactGate
+    fy = fy + mcy * mcA * reactGate
+  end
+
   if eMag < 9 and eMag > 0.1 and restK > 0.05 and moving then
-    local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5) * (0.25 + 0.75 * nearF)
+    local ms = C.MICRO_AMP * restK * (1 - smoothstep(2, 9, eMag) * 0.5) * (0.25 + 0.75 * st.nearF)
     fx = fx + fbm1(st.humanT * 3.8, 114, 3) * ms * 0.65
     fy = fy + fbm1(st.humanT * 4.1, 115, 3) * ms
   end
@@ -1975,26 +2177,6 @@ local function solve(cursor, aimX, aimY, dt)
   if st.tpActive > 0.01 then
     local s = math.max(1 - st.tpActive * 0.65, 0)
     fx, fy = fx * s, fy * s
-  end
-
-  -- [v6.5.4] ANTI-OVERSHOOT MEJORADO - frena tanto la salida como la velocidad interna
-  if C.OVERSHOOT_ENABLE and eMag < C.OVERSHOOT_ZONE then
-    local velMag = vlen(st.vx, st.vy)
-    if velMag > C.OVERSHOOT_VEL_THRESH or eMag < C.OVERSHOOT_ZONE * 0.5 then
-      local closeness = 1 - (eMag / C.OVERSHOOT_ZONE)
-      local dampFactor = 1 - (C.OVERSHOOT_DAMP * closeness)
-      st.overshootDamp = expDecay(st.overshootDamp, dampFactor, 0.04, dt)
-      fx = fx * st.overshootDamp
-      fy = fy * st.overshootDamp
-      -- [v6.5.4] NUEVO: frenar directamente vx/vy para evitar que la velocidad interna siga alta
-      local velBrake = 1 - (C.OVERSHOOT_VEL_BRAKE * closeness)
-      st.vx = st.vx * velBrake
-      st.vy = st.vy * velBrake
-    else
-      st.overshootDamp = expDecay(st.overshootDamp, 1.0, 0.1, dt)
-    end
-  else
-    st.overshootDamp = expDecay(st.overshootDamp, 1.0, 0.1, dt)
   end
 
   local cap = eMag * C.ERRCAP + C.ERRCAP_MIN + vlen(vffx, vffy) * dtc * 1.5
@@ -2056,10 +2238,6 @@ local function releaseAll()
   st.amb = {active = false}; st.ambW = 0
   st.hist = {}; st.kinInit = false
   st.aimInit = false
-  st.velBoostK = 1.0; st.velBoostPred = 1.0
-  st.fovComp = 1.0
-  st.overshootDamp = 1.0
-  st.closeSlowK = 1.0
 end
 
 local function beginHold()
@@ -2123,6 +2301,12 @@ local function step(dt)
   Vis.beginFrame()
   updateUserMove(dt)
 
+  -- [v7.0.0 FIX J] el anti-recoil corre SIEMPRE, incluso fuera del
+  -- aim-assist (mientras haya señal de cámara real), para cubrir
+  -- también el recoil que ocurre entre ráfagas de disparo.
+  updateAntiRecoil(dt)
+  calibProbe(dt)
+
   if C.AUTO and not st.holding then beginHold() end
 
   if not st.holding or not aimGateOpen() then
@@ -2130,8 +2314,6 @@ local function step(dt)
     return
   end
 
-  updateAntiRecoil(dt)
-  calibProbe(dt)
   st.lockAge = st.lockAge + dt
   local cursor = getCursor()
 
@@ -2165,7 +2347,7 @@ local function step(dt)
   if st.wasHidden then
     st.wasHidden = false
     st.hideTravel = 0
-    st.evState = "wait"; st.evTimer = reactDelay(false)
+    st.evState = "wait"; st.evTimer = reactDelay(false) * 0.5
     st.waitPull = C.LOST_PULL; st.waitFF = waitFFFor(); st.evRetries = 0
   end
 
