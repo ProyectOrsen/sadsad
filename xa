@@ -87,8 +87,8 @@ local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
   BASE_ASSIST = 7.0,
-  SPEED = 3.0,
-  ASSIST_MOVE_V0 = 70.0,
+  SPEED = 8.0,
+  ASSIST_MOVE_V0 = 140.0,
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.4,
 
@@ -100,7 +100,7 @@ local C = {
   NPC_CACHE = 0.4,
   NPC_PATHS = {
     {"NPCs", "Hostile"}, {"ActiveTasks", "Location"},
-    {"ActiveTasks", "Location", "AliveEnemies"}, {"WaveSurvival", "NPCs"}, {"NPCs", "Custom"},
+    {"ActiveTasks", "Location", "AliveEnemies"}, {"WaveSurvival", "NPCs"}, {"NPCs", "Custom"}, {"ActiveTasks", "Folder"}
   },
 
   CENTER_X = 0, CENTER_Y = 0, MOUSE_SCALE = 1.0, CENTER_REQUIRE_LOCK = true,
