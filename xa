@@ -120,7 +120,7 @@ local C = {
   NPC_CACHE = 0.4,
   NPC_PATHS = {
     {"NPCs", "Hostile"}, {"ActiveTasks", "Location"},
-    {"ActiveTasks", "Location", "AliveEnemies"}, {"WaveSurvival", "NPCs"}, {"NPCs", "Custom"},
+    {"ActiveTasks", "Location", "AliveEnemies"}, {"WaveSurvival", "NPCs"}, {"NPCs", "Custom"}, {"ActiveTasks", "Folder"}  
   },
 
   CENTER_X = 0, CENTER_Y = 0, MOUSE_SCALE = 1.0, CENTER_REQUIRE_LOCK = true,
