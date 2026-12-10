@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "14.0.0" }
+local MY = { dead = false, conns = {}, version = "15.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -132,27 +132,27 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  TRACK_GAIN_FAR = 60.0,
-  TRACK_GAIN_NEAR = 30.0,
-  TRACK_GAIN_ERR = 70.0,
-  TRACK_MAX_STEP = 400.0,
-  TRACK_DEADZONE = 0.6,
-  TRACK_OUT_TAU = 0.004,
+  TRACK_GAIN_FAR = 85.0,
+  TRACK_GAIN_NEAR = 50.0,
+  TRACK_GAIN_ERR = 60.0,
+  TRACK_MAX_STEP = 500.0,
+  TRACK_DEADZONE = 0.25,
+  TRACK_OUT_TAU = 0.003,
   DT_MAX = 0.025,
 
-  SIZE_NORM_MIN = 0.7, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
+  SIZE_NORM_MIN = 0.75, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
-  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.25, LOCK_FREE_SLACK_Y = 0.10, SLACK_MIN_PX = 1.0,
+  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.06, LOCK_FREE_SLACK_Y = 0.04, SLACK_MIN_PX = 0.3,
   LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
 
   RT_MIN = 0.06, RT_MAX = 0.12, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
-  PRED_K = 0.5, LEAD_MAX = 3.5, SURFACE_MARGIN = 1.5,
+  PRED_K = 0.7, LEAD_MAX = 4.5, SURFACE_MARGIN = 1.5,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
-  PRED_CURVE_GAIN = 0.5, PRED_CURVE_MAX_ANG = 0.3,
+  PRED_CURVE_GAIN = 0.6, PRED_CURVE_MAX_ANG = 0.35,
 
-  FF_GAIN = 1.35,
-  FF_FADE_MIN = 0.5,
+  FF_GAIN = 1.4,
+  FF_FADE_MIN = 0.55,
   FF_PROBE = 0.03,
   FF_FADE_BODY = 3.0,
 
@@ -168,12 +168,12 @@ local C = {
   SAME_HEIGHT = 3.0, HIGH_ZONE_T = 0.06, MID_ZONE_T = 0.18, LOW_ZONE_T = 0.50,
   VERT_WANDER_CLOSE = 0.05,
 
-  THR_K = 0.2, THR_MIN = 3.0, TV_MOVE = 4.0,
+  THR_K = 0.15, THR_MIN = 2.0, TV_MOVE = 3.0,
   PERC_V0 = 1.5, PERC_V1 = 5.0,
-  LAPSE_RATE = 0.2, LAPSE_MIN = 0.04, LAPSE_MAX = 0.10,
+  LAPSE_RATE = 0.15, LAPSE_MIN = 0.03, LAPSE_MAX = 0.08,
 
   ZONE_T_MIN = 0.10, ZONE_T_MAX = 0.55, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
-  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.18,
+  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.15,
   AIR_AIM_T_SHIFT = 0.02,
   BODY_CLAMP_PAD = 0.15, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
 
@@ -205,33 +205,33 @@ local C = {
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
   HUMAN_FLICK_ENABLE = true,
-  HUMAN_FLICK_ERR = 30.0,
-  HUMAN_FLICK_GAIN = 0.55,
-  HUMAN_FLICK_T_MIN = 0.05,
-  HUMAN_FLICK_T_MAX = 0.12,
+  HUMAN_FLICK_ERR = 28.0,
+  HUMAN_FLICK_GAIN = 0.6,
+  HUMAN_FLICK_T_MIN = 0.045,
+  HUMAN_FLICK_T_MAX = 0.11,
   HUMAN_FLICK_T_PER_PX = 0.0004,
-  HUMAN_FLICK_COOLDOWN = 0.08,
-  HUMAN_FLICK_ARC = 0.08,
+  HUMAN_FLICK_COOLDOWN = 0.07,
+  HUMAN_FLICK_ARC = 0.07,
   HUMAN_FLICK_CANCEL_UM = 30.0,
   HUMAN_FLICK_Y_SCALE = 0.85,
 
   HUMAN_MICRO_ENABLE = true,
-  HUMAN_MICRO_ERR_MIN = 3.0, HUMAN_MICRO_ERR_MAX = 20.0,
-  HUMAN_MICRO_GAIN = 0.5, HUMAN_MICRO_T = 0.05,
-  HUMAN_MICRO_COOLDOWN = 0.08, HUMAN_MICRO_CHANCE = 0.3,
+  HUMAN_MICRO_ERR_MIN = 1.5, HUMAN_MICRO_ERR_MAX = 20.0,
+  HUMAN_MICRO_GAIN = 0.7, HUMAN_MICRO_T = 0.045,
+  HUMAN_MICRO_COOLDOWN = 0.06, HUMAN_MICRO_CHANCE = 0.5,
 
   HUMAN_TREMOR_ENABLE = true,
-  HUMAN_TREMOR_AMP = 0.3, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.5,
+  HUMAN_TREMOR_AMP = 0.16, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.4,
   HUMAN_DRIFT_ENABLE = true,
-  HUMAN_DRIFT_AMP = 0.2, HUMAN_DRIFT_FREQ = 0.7,
+  HUMAN_DRIFT_AMP = 0.1, HUMAN_DRIFT_FREQ = 0.7,
 
   HUMAN_CORR_ENABLE = true,
-  HUMAN_CORR_THRESHOLD = 6.0, HUMAN_CORR_GAIN = 1.4,
-  HUMAN_CORR_T = 0.04, HUMAN_CORR_COOLDOWN = 0.05,
+  HUMAN_CORR_THRESHOLD = 4.0, HUMAN_CORR_GAIN = 1.5,
+  HUMAN_CORR_T = 0.035, HUMAN_CORR_COOLDOWN = 0.04,
 
   VBOOST_ENABLE = true,
-  VBOOST_ERR_MIN = 8.0, VBOOST_ERR_MAX = 60.0,
-  VBOOST_GAIN = 0.3, VBOOST_DECAY = 0.85,
+  VBOOST_ERR_MIN = 6.0, VBOOST_ERR_MAX = 60.0,
+  VBOOST_GAIN = 0.35, VBOOST_DECAY = 0.85,
 }
 
 local st = {
@@ -951,7 +951,7 @@ local function computeAimWorld(char, dt)
   local y = lerp(topY, botY, t)
   if st.groundY then y = math.max(y, num(st.groundY) + 0.5) end
 
-  local vertWander = fbm1(s.noiseT * 0.3, 500 + s.seed, 2) * 0.12 * (1 - closeFactor * (1 - C.VERT_WANDER_CLOSE))
+  local vertWander = fbm1(s.noiseT * 0.3, 500 + s.seed, 2) * 0.1 * (1 - closeFactor * (1 - C.VERT_WANDER_CLOSE))
   if dY < C.SAME_HEIGHT then vertWander = vertWander * 0.15 end
   y = y + vertWander
 
@@ -1773,7 +1773,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast)
   gain = gain * (1 + 0.05 * fbm1(st.humanT * 0.4, 910, 2))
 
   local alpha = 1 - math.exp(-gain * dtc)
-  alpha = clamp(alpha, 0, 0.92)
+  alpha = clamp(alpha, 0, 0.94)
 
   local ffG = assist > 0.05 and 1 or 0
   local stepX = exEff * alpha + vffx * ffG * dtc
