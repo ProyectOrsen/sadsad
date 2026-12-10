@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "6.9.0" }
+local MY = { dead = false, conns = {}, version = "7.1.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -87,7 +87,7 @@ local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
   BASE_ASSIST = 16.0,
-  SPEED = 26.0,
+  SPEED = 24.0,
   ASSIST_MOVE_V0 = 170.0,
   ASSIST_HOLD_T = 0.8,
   ASSIST_MOVE_GAIN = 0.55,
@@ -116,38 +116,72 @@ local C = {
   SWITCH_MIN_INTERVAL = 0.01, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 6.0, KEEP_BONUS = 5.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
-  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.7, SWITCH_ACC0 = 0.55, SWITCH_VCAP = 1400.0,
+  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.7, SWITCH_ACC0 = 0.55, SWITCH_VCAP = 1200.0,
   SWITCH_JUMP_BLOCK = 0.45, RECENT_DROP_T = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  TRACK_TAU = 0.16,
-  TRACK_K_MAX = 150.0,
-  VTAU_FAR = 0.07,
-  VTAU_NEAR = 0.032,
-  TRACK_LAG_COMP = 0.88,
-  TRACK_ACCEL = 280000.0,
-  TRACK_VMAX = 14000.0,
-  ALPHA_MAX = 0.92,
-  PRED_COMP = 0.92, OUT_TAU = 0.008,
-  FF_GAIN = 1.15, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
-  Y_GAIN = 1.08, DOWN_GAIN = 1.08, Y_ASYNC_MIN = 0.85,
+  -- ===== TRACKING MÁS SUAVE (no exagera de cerca) =====
+  TRACK_TAU = 0.22,          -- antes 0.16 → más suave
+  TRACK_K_MAX = 120.0,       -- antes 150
+  VTAU_FAR = 0.08,
+  VTAU_NEAR = 0.035,
+  TRACK_LAG_COMP = 0.82,     -- antes 0.88 → menos oscilación
+  TRACK_ACCEL = 160000.0,    -- antes 280000 → acelera más suave
+  TRACK_VMAX = 8500.0,       -- antes 14000 → velocidad máxima menor
+  ALPHA_MAX = 0.86,          -- antes 0.92 → menos reactivo por frame
+  PRED_COMP = 0.90, OUT_TAU = 0.010,
+  FF_GAIN = 1.10, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
+  Y_GAIN = 1.05, DOWN_GAIN = 1.05, Y_ASYNC_MIN = 0.85,
   LOCK_Y_UP_T = 0.3, LOCK_Y_UP_MIN = 0.8, AIR_UP_Y_SCALE = 0.8,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 1.0,
-  PG_ATTACK = 0.04, PG_RELEASE = 0.10,
-  GAIN_SUPER = 1.6, GAIN_E0 = 18.0, GAIN_E1 = 110.0,
+  PG_ATTACK = 0.05, PG_RELEASE = 0.10,
+  GAIN_SUPER = 1.15,         -- antes 1.6 → no multiplica tanto
+  GAIN_E0 = 20.0, GAIN_E1 = 120.0,
   GAIT_AMP = 0.08, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.94, PERSONA_MAX = 1.10,
   MPAUSE_CHANCE = 0.10, MPAUSE_SCALE = 0.8,
 
-  ANTI_RECOIL_ENABLE = true, ANTI_X = 1.0, ANTI_Y = 1.0, ANTI_MAX = 18.0,
-  ANTI_DEAD = 0.25, ANTI_TAU = 0.02, ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
+  -- ===== ANTI RECOIL ADAPTATIVO CON ANTI-DRIFT =====
+  ANTI_RECOIL_ENABLE = true,
+  ANTI_DEAD = 0.20,
+  ANTI_TAU = 0.025,
+  ANTI_SPD0 = 80.0, ANTI_SPD1 = 320.0,
   FIRE_HOLD_T = 0.5, RECOIL_Y_RELAX = 0.3,
+
+  ANTI_ADAPT_ENABLE = true,
+  ANTI_BUF_SIZE = 60,
+  ANTI_LEARN_TAU = 0.08,
+  ANTI_VAR_TAU = 0.18,
+  ANTI_CONSIST_TAU = 0.25,
+
+  ANTI_Y_BASE = 0.70,
+  ANTI_Y_MAX = 1.20,         -- antes 1.25
+  ANTI_X_BASE = 0.30,
+  ANTI_X_MAX = 0.80,         -- antes 0.85
+
+  ANTI_MAX_Y = 18.0,
+  ANTI_MAX_X = 12.0,
+
+  -- ===== NUEVO: ANTI-DRIFT =====
+  ANTI_DRIFT_CAP = 28.0,     -- acumulación máxima total (X+Y combinados)
+  ANTI_DRIFT_DECAY_TAU = 0.04,  -- decay más fuerte cuando no hay recoil
+  ANTI_DRIFT_HARD_DECAY = 0.85,  -- decay agresivo cuando se acerca al cap
+  ANTI_DRIFT_RESET_T = 0.15,     -- tiempo sin recoil real para empezar a resetear
+  ANTI_DRIFT_MAX_PER_FRAME = 3.5,  -- máximo que puede agregar por frame
+
+  ANTI_SPRAY_RAMP_T = 0.45,
+  ANTI_SPRAY_DECAY = 0.92,
+
+  ANTI_PLAYER_RELIEF = 0.65,
+  ANTI_PLAYER_MIN = 0.25,
+
+  ANTI_RESET_T = 0.60,
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
   ZONE_OUT = 1.05, ZONE_BOOST = 1.20, ZONE_JUMP = 1.6, JUMP_MIN_PX = 22.0,
-  TRACK_PULL_MIN = 0.85,
-  TRACK_PULL_MOVING = 1.0,
-  TRACK_DEAD_IN = 0.28, TRACK_DEAD_OUT = 0.95,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.75,
+  TRACK_PULL_MIN = 0.80,     -- antes 0.85
+  TRACK_PULL_MOVING = 0.95,  -- antes 1.0
+  TRACK_DEAD_IN = 0.30, TRACK_DEAD_OUT = 0.95,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.70,
   ARC_AMP = 0.28, ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.25, REST_LEAVE = 0.6, REST_DELAY = 0.25,
@@ -163,9 +197,9 @@ local C = {
   JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
 
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.45, PULSE_MAX_ZONE = 1.35,
-  PULSE_GAIN = 1.05,
+  PULSE_GAIN = 0.95,         -- antes 1.05
   PULSE_DUR = 0.07,
-  PULSE_T_MIN = 0.18,
+  PULSE_T_MIN = 0.20,        -- antes 0.18
   PULSE_T_MAX = 0.50,
   PULSE_Y_SCALE = 0.85,
 
@@ -173,17 +207,17 @@ local C = {
   CORR_MIN_ERR = 3.5,
   CORR_PREV_ERR = 5.5,
   CORR_SPEED = 100.0,
-  CORR_GAIN = 0.90,
+  CORR_GAIN = 0.85,          -- antes 0.90
   CORR_DUR = 0.09,
   CORR_COOLDOWN = 0.22,
   CORR_STALL_ERR = 8.0,
   CORR_STALL_T = 0.28,
   CORR_STALL_DROP = 0.35,
-  CORR_MAX_MAG = 120.0,
+  CORR_MAX_MAG = 100.0,      -- antes 120
   CORR_CANCEL_UM = 20.0,
 
-  BOOST_RATE = 5.5,
-  BOOST_MAX = 3.0,
+  BOOST_RATE = 3.5,          -- antes 5.5
+  BOOST_MAX = 2.0,           -- antes 3.0
   BOOST_DECAY_TAU = 0.15,
   ADAPT_K_AMT = 0.5, ADAPT_V1 = 700.0,
   TREND_BOOST = 0.7, TREND_V0 = 25.0, TREND_V1 = 180.0,
@@ -208,12 +242,12 @@ local C = {
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.15,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.25,
-  PRED_GAIN = 1.15,
+  PRED_GAIN = 0.95,          -- antes 1.15 → más conservador
   PRED_CURVE_GAIN = 0.9, PRED_CURVE_MAX_ANG = 0.7,
-  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 10.0,
+  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 6.0,  -- antes 10
   LEAD_SMOOTH_TAU = 0.07,
   PRED_CLOSE_NEAR = 4.0, PRED_CLOSE_FAR = 25.0, PRED_CLOSE_MIN_SCALE = 0.7,
-  PRED_BODY_CAP = 4.5, PRED_BODY_CAP_FAR = 8.0,
+  PRED_BODY_CAP = 4.0, PRED_BODY_CAP_FAR = 7.0,
   PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
   PRED_SCREEN_BODY = 2.5, PRED_SCREEN_BODY_MAX = 250.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
@@ -241,9 +275,9 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1800.0,
-  ERRCAP = 2.4,
-  ERRCAP_MIN = 14.0,
+  SPEED_HARD_CAP = 1500.0,   -- antes 1800
+  ERRCAP = 1.8,              -- antes 2.4
+  ERRCAP_MIN = 12.0,         -- antes 14
 
   NEAR_SPEED = 0.25, NEAR_D0 = 8.0, NEAR_D1 = 35.0,
   FAR_SLOW = 0.15,
@@ -252,10 +286,12 @@ local C = {
 
   BODY_WANDER_PULL = 0.06, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
   BODY_MARGIN_X = 0.25, BODY_MARGIN_Y = 0.08,
-  OVERSHOOT_P = 0.55, OV_MIN = 0.05, OV_MAX = 0.14,
+  OVERSHOOT_P = 0.50,        -- antes 0.55
+  OV_MIN = 0.04, OV_MAX = 0.12,
   TV_LEAVE = 5.0, PERCEIVE_V0 = 1.2, PERCEIVE_V1 = 4.5, DEAD_PX = 0.8, DEAD_SENS = 0.5,
   DOWN_V0 = 40.0, DOWN_V1 = 220.0, DOWN_HOLD_T = 0.35,
-  BRAKE_DECEL = 45000.0, INT_GAIN = 8.0, INT_MAX = 350.0, COAST_TAU = 0.25,
+  BRAKE_DECEL = 28000.0,     -- antes 45000 → frena más natural
+  INT_GAIN = 8.0, INT_MAX = 350.0, COAST_TAU = 0.25,
   JUMP_REACT_MIN = 0.16, JUMP_REACT_MAX = 0.26, JUMP_Y_FLICK = 0.8, AIR_FF_Y = 0.7,
   PULL_FAR0 = 1.8, PULL_FAR1 = 4.5, PULL_FAR_MIN = 0.35,
   SIZE_NORM_MIN = 0.55, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
@@ -318,6 +354,18 @@ local st = {
   wasFovBusy = false, gateClosedT = 0, kinSeed = nil,
 
   heightDelta = 0, heightDeltaSmooth = 0, heightLooseMul = 1,
+
+  antiBufY = {}, antiBufX = {},
+  antiBufIdx = 0,
+  antiBufN = 0,
+  antiAvgY = 0, antiAvgX = 0,
+  antiVarY = 0, antiVarX = 0,
+  antiConsistY = 0.5, antiConsistX = 0.5,
+  antiSprayT = 0,
+  antiNoFireT = 0,
+  antiGainY = 0.7, antiGainX = 0.3,
+  antiPlayerCompY = 0, antiPlayerCompX = 0,
+  antiNoRecoilT = 0,  -- NUEVO: tiempo sin recoil real medido
 }
 
 local kinCache = setmetatable({}, {__mode = "k"})
@@ -599,23 +647,165 @@ local function calibProbe(dt)
   if ok then Sep.recordSend(ix, iy) end
 end
 
+-- ===== ANTI RECOIL ADAPTATIVO CON ANTI-DRIFT =====
+local function resetAntiProfile()
+  st.antiBufY = {}
+  st.antiBufX = {}
+  st.antiBufIdx = 0
+  st.antiBufN = 0
+  st.antiAvgY = 0
+  st.antiAvgX = 0
+  st.antiVarY = 0
+  st.antiVarX = 0
+  st.antiConsistY = 0.5
+  st.antiConsistX = 0.5
+  st.antiSprayT = 0
+  st.antiGainY = C.ANTI_Y_BASE
+  st.antiGainX = C.ANTI_X_BASE
+  st.antiPlayerCompY = 0
+  st.antiPlayerCompX = 0
+  st.antiNoRecoilT = 0
+end
+
 local function updateAntiRecoil(dt)
-  if not C.ANTI_RECOIL_ENABLE then st.antiX, st.antiY = 0, 0 return end
-  st.fireT = st.m1 and C.FIRE_HOLD_T or math.max(st.fireT - dt, 0)
-  if st.holding and math.abs(Sep.gamePxY or 0) > 1.2 then st.fireT = math.max(st.fireT, 0.35) end
-  if st.fireT <= 0 then
-    st.recoilX = expDecay(st.recoilX, 0, 0.05, dt)
-    st.recoilY = expDecay(st.recoilY, 0, 0.05, dt)
+  if not C.ANTI_RECOIL_ENABLE then
+    st.antiX, st.antiY = 0, 0
     return
   end
+
+  local firing = st.m1 and C.FIRE_HOLD_T or math.max(st.fireT - dt, 0) > 0
+  if st.m1 then st.fireT = C.FIRE_HOLD_T else st.fireT = math.max(st.fireT - dt, 0) end
+  if st.holding and math.abs(Sep.gamePxY or 0) > 1.2 then
+    st.fireT = math.max(st.fireT, 0.35)
+  end
+
   local gx, gy = Sep.gamePxX or 0, Sep.gamePxY or 0
   if math.abs(gx) < C.ANTI_DEAD then gx = 0 end
   if math.abs(gy) < C.ANTI_DEAD then gy = 0 end
-  local fade = 1 - smoothstep(C.ANTI_SPD0, C.ANTI_SPD1, st.mouseSpeedSmooth)
-  st.recoilX = expDecay(st.recoilX, gx, C.ANTI_TAU, dt)
-  st.recoilY = expDecay(st.recoilY, gy, C.ANTI_TAU, dt)
-  st.antiX = st.antiX + clamp(-st.recoilX * C.ANTI_X * fade, -C.ANTI_MAX, C.ANTI_MAX)
-  st.antiY = st.antiY + clamp(-st.recoilY * C.ANTI_Y * fade, -C.ANTI_MAX, C.ANTI_MAX)
+
+  local speedFade = 1 - smoothstep(C.ANTI_SPD0, C.ANTI_SPD1, st.mouseSpeedSmooth)
+
+  if not C.ANTI_ADAPT_ENABLE then
+    if st.fireT <= 0 then
+      st.recoilX = expDecay(st.recoilX, 0, 0.05, dt)
+      st.recoilY = expDecay(st.recoilY, 0, 0.05, dt)
+      return
+    end
+    st.recoilX = expDecay(st.recoilX, gx, C.ANTI_TAU, dt)
+    st.recoilY = expDecay(st.recoilY, gy, C.ANTI_TAU, dt)
+    st.antiX = st.antiX + clamp(-st.recoilX * 1.0 * speedFade, -18, 18)
+    st.antiY = st.antiY + clamp(-st.recoilY * 1.0 * speedFade, -18, 18)
+    return
+  end
+
+  -- Detectar si hay recoil REAL (no solo el timer de fuego)
+  local hasRealRecoil = math.abs(gx) > 0.3 or math.abs(gy) > 0.3
+
+  if st.fireT > 0 and hasRealRecoil then
+    -- Disparando con recoil real
+    st.antiNoFireT = 0
+    st.antiNoRecoilT = 0
+    st.antiSprayT = st.antiSprayT + dt
+
+    st.antiBufIdx = (st.antiBufIdx % C.ANTI_BUF_SIZE) + 1
+    st.antiBufY[st.antiBufIdx] = gy
+    st.antiBufX[st.antiBufIdx] = gx
+    if st.antiBufN < C.ANTI_BUF_SIZE then st.antiBufN = st.antiBufN + 1 end
+
+    st.antiAvgY = expDecay(st.antiAvgY, gy, C.ANTI_LEARN_TAU, dt)
+    st.antiAvgX = expDecay(st.antiAvgX, gx, C.ANTI_LEARN_TAU, dt)
+
+    local devY = gy - st.antiAvgY
+    local devX = gx - st.antiAvgX
+    st.antiVarY = expDecay(st.antiVarY, devY * devY, C.ANTI_VAR_TAU, dt)
+    st.antiVarX = expDecay(st.antiVarX, devX * devX, C.ANTI_VAR_TAU, dt)
+
+    local avgYMag = math.abs(st.antiAvgY)
+    local avgXMag = math.abs(st.antiAvgX)
+    local rawConsistY = avgYMag > 0.5 and (avgYMag * avgYMag) / (st.antiVarY + avgYMag * avgYMag + 0.1) or 0.3
+    local rawConsistX = avgXMag > 0.3 and (avgXMag * avgXMag) / (st.antiVarX + avgXMag * avgXMag + 0.1) or 0.2
+    st.antiConsistY = expDecay(st.antiConsistY, rawConsistY, C.ANTI_CONSIST_TAU, dt)
+    st.antiConsistX = expDecay(st.antiConsistX, rawConsistX, C.ANTI_CONSIST_TAU, dt)
+
+    local umx, umy = st.mouseDeltaX, st.mouseDeltaY
+    local um = vlen(umx, umy)
+    local playerCompY, playerCompX = 0, 0
+    if um > 2 then
+      if gy * umy < -0.5 then
+        playerCompY = clamp(-umy / (math.abs(gy) + 0.5), 0, 1.5)
+      end
+      if gx * umx < -0.5 then
+        playerCompX = clamp(-umx / (math.abs(gx) + 0.5), 0, 1.5)
+      end
+    end
+    st.antiPlayerCompY = expDecay(st.antiPlayerCompY, playerCompY, 0.08, dt)
+    st.antiPlayerCompX = expDecay(st.antiPlayerCompX, playerCompX, 0.08, dt)
+
+    local sprayRamp = clamp(st.antiSprayT / C.ANTI_SPRAY_RAMP_T, 0, 1)
+    local sprayDecay = st.antiSprayT > C.ANTI_SPRAY_RAMP_T and
+      math.pow(C.ANTI_SPRAY_DECAY, st.antiSprayT - C.ANTI_SPRAY_RAMP_T) or 1
+
+    local gainY = lerp(C.ANTI_Y_BASE, C.ANTI_Y_MAX, st.antiConsistY) * sprayRamp * sprayDecay
+    local gainX = lerp(C.ANTI_X_BASE, C.ANTI_X_MAX, st.antiConsistX) * sprayRamp * sprayDecay
+
+    local reliefY = 1 - clamp(st.antiPlayerCompY, 0, 1) * C.ANTI_PLAYER_RELIEF
+    local reliefX = 1 - clamp(st.antiPlayerCompX, 0, 1) * C.ANTI_PLAYER_RELIEF
+    gainY = gainY * math.max(reliefY, C.ANTI_PLAYER_MIN)
+    gainX = gainX * math.max(reliefX, C.ANTI_PLAYER_MIN)
+
+    st.antiGainY = expDecay(st.antiGainY, gainY, 0.05, dt)
+    st.antiGainX = expDecay(st.antiGainX, gainX, 0.05, dt)
+
+    st.recoilX = expDecay(st.recoilX, gx, C.ANTI_TAU, dt)
+    st.recoilY = expDecay(st.recoilY, gy, C.ANTI_TAU, dt)
+
+    -- ===== ANTI-DRIFT: limitar acumulación =====
+    local totalAnti = vlen(st.antiX, st.antiY)
+    local driftFactor = 1.0
+    if totalAnti > C.ANTI_DRIFT_CAP * 0.7 then
+      -- Si estamos cerca del cap, decaer agresivamente
+      driftFactor = 1 - smoothstep(C.ANTI_DRIFT_CAP * 0.7, C.ANTI_DRIFT_CAP, totalAnti)
+      driftFactor = math.max(driftFactor, 0.1)
+    end
+
+    local compX = clamp(-st.recoilX * st.antiGainX * speedFade * driftFactor, -C.ANTI_DRIFT_MAX_PER_FRAME, C.ANTI_DRIFT_MAX_PER_FRAME)
+    local compY = clamp(-st.recoilY * st.antiGainY * speedFade * driftFactor, -C.ANTI_DRIFT_MAX_PER_FRAME, C.ANTI_DRIFT_MAX_PER_FRAME)
+
+    st.antiX = st.antiX + compX
+    st.antiY = st.antiY + compY
+
+    -- Limitar acumulación total
+    local newTotal = vlen(st.antiX, st.antiY)
+    if newTotal > C.ANTI_DRIFT_CAP then
+      local s = C.ANTI_DRIFT_CAP / newTotal
+      st.antiX = st.antiX * s
+      st.antiY = st.antiY * s
+    end
+
+  else
+    -- No hay recoil real: decaer más fuerte (anti-drift)
+    st.antiNoRecoilT = st.antiNoRecoilT + dt
+
+    -- Decay más agresivo cuando no hay recoil real
+    local decayTau = C.ANTI_DRIFT_DECAY_TAU
+    if st.antiNoRecoilT > C.ANTI_DRIFT_RESET_T then
+      decayTau = 0.015  -- decay muy fuerte después de un rato sin recoil
+    end
+
+    st.recoilX = expDecay(st.recoilX, 0, decayTau, dt)
+    st.recoilY = expDecay(st.recoilY, 0, decayTau, dt)
+    st.antiX = expDecay(st.antiX, 0, decayTau, dt)
+    st.antiY = expDecay(st.antiY, 0, decayTau, dt)
+
+    if st.antiNoFireT > C.ANTI_RESET_T then
+      resetAntiProfile()
+    else
+      st.antiNoFireT = st.antiNoFireT + dt
+      st.antiGainY = expDecay(st.antiGainY, C.ANTI_Y_BASE, 0.3, dt)
+      st.antiGainX = expDecay(st.antiGainX, C.ANTI_X_BASE, 0.3, dt)
+      st.antiSprayT = st.antiSprayT * 0.9
+    end
+  end
 end
 
 local function updateRhythm(dt)
@@ -2207,6 +2397,7 @@ local function releaseAll()
   st.aimInit = false
   st.intX, st.intY = 0, 0; st.yimp = nil; st.yHold = 0
   st.corrCd = 0; st.corrStallT = 0; st.corrLastErr = 0
+  if C.ANTI_ADAPT_ENABLE then resetAntiProfile() end
 end
 
 local function beginHold()
