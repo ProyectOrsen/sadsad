@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "16.1.0" }
+local MY = { dead = false, conns = {}, version = "17.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -174,10 +174,14 @@ local C = {
   VERT_WANDER_CLOSE = 0.05,
   CURSOR_ZONE_WEIGHT = 0.65,
   CURSOR_ZONE_TAU = 0.18,
+  BODY_FREE_Y = 0.5,
 
-  ULTRA_CLOSE_DIST = 11.0,
-  ULTRA_CLOSE_ZONE_MIN = 0.17,
-  ULTRA_CLOSE_T_MIN = 0.15,
+  VERY_CLOSE_NEAR = 4.0,
+  VERY_CLOSE_DIST = 13.0,
+  VERY_CLOSE_ZONE = 0.34,
+  VERY_CLOSE_WEIGHT = 0.85,
+  VERY_CLOSE_ZONE_MIN = 0.26,
+  VERY_CLOSE_GAIN_MUL = 0.8,
 
   THR_K = 0.15, THR_MIN = 2.0, TV_MOVE = 3.0,
   PERC_V0 = 1.5, PERC_V1 = 5.0,
@@ -948,6 +952,8 @@ local function computeAimWorld(char, dt, cursor)
     heightTgt = lerp(C.MID_ZONE_T, C.LOW_ZONE_T, downF)
   end
 
+  local vcFactor = 1 - smoothstep(C.VERY_CLOSE_NEAR, C.VERY_CLOSE_DIST, num(st.targetWorldD))
+
   local cursorZoneTgt = num(st.cursorZone)
   if cursor and isValidVec(root.Position) then
     local tpS = camera:WorldToViewportPoint(Vector3.new(root.Position.X, headTopY, root.Position.Z))
@@ -957,41 +963,36 @@ local function computeAimWorld(char, dt, cursor)
       cursorZoneTgt = lerp(C.HIGH_ZONE_T, C.LOW_ZONE_T, frac)
     end
   end
+  if vcFactor > 0 then
+    cursorZoneTgt = math.max(cursorZoneTgt, lerp(C.HIGH_ZONE_T, C.VERY_CLOSE_ZONE_MIN, vcFactor))
+  end
   st.cursorZone = expDecay(st.cursorZone, cursorZoneTgt, C.CURSOR_ZONE_TAU, dt)
 
   local isClose = num(st.targetWorldD) < 42
   local closeFactor = isClose and (1 - smoothstep(12, 42, st.targetWorldD)) or 0
-
-  local ultraClose = num(st.targetWorldD) < C.ULTRA_CLOSE_DIST
-  local ultraF = ultraClose and (1 - smoothstep(4, C.ULTRA_CLOSE_DIST, st.targetWorldD)) or 0
 
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local normalTgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
 
   local baseTgt = lerp(normalTgt, heightTgt, 0.6 + closeFactor * 0.2)
   local tgt = lerp(baseTgt, num(st.cursorZone), C.CURSOR_ZONE_WEIGHT)
-  if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.min(tgt, math.max(C.ZONE_T_FIRST_MIN, heightTgt)) end
-
-  if ultraClose then
-    local ultraMin = lerp(C.ULTRA_CLOSE_ZONE_MIN, C.MID_ZONE_T, 0.3)
-    tgt = math.max(tgt, ultraMin)
+  if vcFactor > 0 then
+    tgt = lerp(tgt, C.VERY_CLOSE_ZONE, vcFactor * C.VERY_CLOSE_WEIGHT)
   end
-
+  if st.lockAge < C.ZONE_NO_HEAD_T and vcFactor < 0.3 then
+    tgt = math.min(tgt, math.max(C.ZONE_T_FIRST_MIN, heightTgt))
+  end
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
 
-  if ultraClose then
-    s.zoneT = math.max(num(s.zoneT), lerp(C.ULTRA_CLOSE_ZONE_MIN, C.MID_ZONE_T, 0.3))
-  end
-
   local airShift = num(st.airTShift) * (1 - closeFactor * 0.95)
-  local tMin = ultraClose and lerp(0.04, C.ULTRA_CLOSE_T_MIN, ultraF) or 0.04
-  local t = clamp(s.zoneT + airShift, tMin, 0.7)
+  local minZone = lerp(0.04, C.VERY_CLOSE_ZONE_MIN, vcFactor)
+  local t = clamp(s.zoneT + airShift, minZone, 0.7)
   local y = lerp(topY, botY, t)
   if st.groundY then y = math.max(y, num(st.groundY) + C.FLOOR_MIN_OFFSET) end
 
   local vertWander = fbm1(s.noiseT * 0.3, 500 + s.seed, 2) * 0.1 * (1 - closeFactor * (1 - C.VERT_WANDER_CLOSE))
   if dY < C.SAME_HEIGHT then vertWander = vertWander * 0.15 end
-  if ultraClose then vertWander = vertWander * (1 - ultraF * 0.7) end
+  vertWander = vertWander * (1 - vcFactor * 0.8)
   y = y + vertWander
 
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
@@ -1826,6 +1827,11 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast)
   gain = gain * sizeN * assist * num(st.omegaMul)
   gain = gain * lerp(1, C.FOV_GAIN_MUL, st.fovG)
   gain = gain * (1 + 0.05 * fbm1(st.humanT * 0.4, 910, 2))
+
+  local vcF = 1 - smoothstep(C.VERY_CLOSE_NEAR, C.VERY_CLOSE_DIST, dist)
+  if vcF > 0 then
+    gain = gain * lerp(1, C.VERY_CLOSE_GAIN_MUL, vcF)
+  end
 
   local alpha = 1 - math.exp(-gain * dtc)
   alpha = clamp(alpha, 0, 0.94)
