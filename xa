@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "13.0.0" }
+local MY = { dead = false, conns = {}, version = "14.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -135,8 +135,6 @@ local C = {
   TRACK_GAIN_FAR = 60.0,
   TRACK_GAIN_NEAR = 30.0,
   TRACK_GAIN_ERR = 70.0,
-  TRACK_CLOSE_MUL = 1.0,
-  TRACK_FAR_MUL = 1.0,
   TRACK_MAX_STEP = 400.0,
   TRACK_DEADZONE = 0.6,
   TRACK_OUT_TAU = 0.004,
@@ -149,20 +147,30 @@ local C = {
 
   RT_MIN = 0.06, RT_MAX = 0.12, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
-  PRED_K = 0.35, LEAD_MAX = 2.5, SURFACE_MARGIN = 1.5,
+  PRED_K = 0.5, LEAD_MAX = 3.5, SURFACE_MARGIN = 1.5,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
   PRED_CURVE_GAIN = 0.5, PRED_CURVE_MAX_ANG = 0.3,
 
-  AIR_FF_Y = 0.25,
-  CLOSE_VERT_DIST = 55.0, CLOSE_VERT_MAX = 0.6, CLOSE_VERT_AIR_CAP = 0.08,
+  FF_GAIN = 1.35,
+  FF_FADE_MIN = 0.5,
+  FF_PROBE = 0.03,
+  FF_FADE_BODY = 3.0,
+
+  BALLISTIC_ENABLE = true,
+  BALLISTIC_T_MUL_UP = 2.0,
+  BALLISTIC_T_MUL_DOWN = 3.5,
+  BALLISTIC_PEAK_VY = 3.0,
+  BALLISTIC_MAX_DOWN = 6.0,
+  BALLISTIC_MAX_UP = 2.0,
+  AIR_FF_Y = 0.4,
+  CLOSE_VERT_DIST = 55.0, CLOSE_VERT_MAX = 1.0, CLOSE_VERT_AIR_CAP = 0.3,
 
   SAME_HEIGHT = 3.0, HIGH_ZONE_T = 0.06, MID_ZONE_T = 0.18, LOW_ZONE_T = 0.50,
   VERT_WANDER_CLOSE = 0.05,
 
   THR_K = 0.2, THR_MIN = 3.0, TV_MOVE = 4.0,
-  PERC_V0 = 2.0, PERC_V1 = 6.0,
+  PERC_V0 = 1.5, PERC_V1 = 5.0,
   LAPSE_RATE = 0.2, LAPSE_MIN = 0.04, LAPSE_MAX = 0.10,
-  FF_FADE_BODY = 3.0, FF_PROBE = 0.03,
 
   ZONE_T_MIN = 0.10, ZONE_T_MAX = 0.55, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
   ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.18,
@@ -238,7 +246,7 @@ local st = {
   lastTargetVel = 0, predVar = 0, predictability = 0.5, predConf = 1,
   lastDirX = 0, lastDirZ = 0, lastDirSet = false, dirChangeT = 0,
   tpIgnore = 0, lastTargetPos = nil, tpActive = 0, airTShift = 0, targetAirborne = false,
-  groundY = nil, groundT = 0,
+  groundY = nil, groundT = 0, airVy = 0, airTime = 0,
 
   buf = {}, prefill = false, perceived = nil, lapse = 0,
   rt = 0.10, rtTarget = 0.10, rtTimer = 0,
@@ -975,6 +983,7 @@ local function dropTarget()
   st.humanFlick = nil; st.humanMicro = nil; st.humanCorr = nil
   st.prevErrSignX = 0; st.prevErrSignY = 0
   st.outX = 0; st.outY = 0
+  st.airTime = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -987,7 +996,7 @@ local function acquireTarget(chosen, wasExisting)
   st.lastDirSet = false; st.tpIgnore = 0; st.lastTargetPos = nil
   st.kinAx, st.kinAz, st.omega = 0, 0, 0
   st.kinVX, st.kinVY, st.kinVZ = 0, 0, 0
-  st.targetAirborne = false; st.airTShift = 0
+  st.targetAirborne = false; st.airTShift = 0; st.airTime = 0
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.buf = {}; st.perceived = nil; st.lapse = 0
   st.prefill = wasExisting and true or false
@@ -1391,11 +1400,35 @@ local function updateRT(dt)
   st.rt = expDecay(st.rt, st.rtTarget, 0.12, dt)
 end
 
+local function ballisticLeadY(vy, yNow, groundY, leadT)
+  if not C.BALLISTIC_ENABLE then return num(vy) * leadT * C.AIR_FF_Y end
+  local g = num(workspace.Gravity)
+  if g < 1 then g = 196.2 end
+  local tMul = (vy > C.BALLISTIC_PEAK_VY) and C.BALLISTIC_T_MUL_UP or C.BALLISTIC_T_MUL_DOWN
+  local tVert = leadT * tMul
+  local yPred = yNow + vy * tVert - 0.5 * g * tVert * tVert
+  if groundY then
+    local floor = groundY + 0.5
+    if yPred < floor then yPred = floor end
+  end
+  local ly = yPred - yNow
+  ly = clamp(ly, -C.BALLISTIC_MAX_DOWN, C.BALLISTIC_MAX_UP)
+  return ly
+end
+
 local function computeAim(char, dt, cursor)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return "hidden" end
   local hum = char:FindFirstChildOfClass("Humanoid")
   st.targetAirborne = (hum and hum.FloorMaterial == Enum.Material.Air) or false
+
+  if st.targetAirborne then
+    st.airTime = num(st.airTime) + num(dt)
+    st.airVy = num(st.kinVY)
+  else
+    st.airTime = 0
+    st.airVy = 0
+  end
 
   local closeFactor = num(st.targetWorldD) < 50 and (1 - smoothstep(15, 50, st.targetWorldD)) or 0
   local targetAirShift = st.targetAirborne and C.AIR_AIM_T_SHIFT or 0
@@ -1466,7 +1499,8 @@ local function computeAim(char, dt, cursor)
 
   local ly = 0
   if st.targetAirborne then
-    local rawLy = num(vD.Y) * math.max(leadT, 0.05) * C.AIR_FF_Y
+    local vy = num(vD.Y)
+    local rawLy = ballisticLeadY(vy, num(D.Y), st.groundY, math.max(leadT, 0.06))
     if num(st.targetWorldD) < C.CLOSE_VERT_DIST then
       local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
       local maxLy = lerp(C.CLOSE_VERT_AIR_CAP, C.CLOSE_VERT_MAX, 1 - cvf)
@@ -1507,16 +1541,22 @@ local function computeAim(char, dt, cursor)
 
   local vffx, vffy = 0, 0
   local fvx, fvz = lateralizeVel(vD.X, vD.Z)
-  local fvy = (st.targetAirborne and num(vD.Y) or 0) * C.AIR_FF_Y
-  if num(st.targetWorldD) < C.CLOSE_VERT_DIST and st.targetAirborne then
-    local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
-    fvy = fvy * (1 - cvf * 0.9)
+  local fvy = 0
+  if st.targetAirborne then
+    local g = num(workspace.Gravity); if g < 1 then g = 196.2 end
+    local vy = num(vD.Y)
+    local tProbe = 0.05
+    fvy = (vy - g * tProbe) * C.AIR_FF_Y
+    if num(st.targetWorldD) < C.CLOSE_VERT_DIST then
+      local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
+      fvy = fvy * (1 - cvf * 0.7)
+    end
   end
   local p1 = camera:WorldToViewportPoint(st.perceived + Vector3.new(fvx, fvy, fvz) * C.FF_PROBE)
   if p1.Z > 0 then
-    local fade = 1 - smoothstep(math.max(C.FOV * 1.15, 2 * pxs * C.FF_FADE_BODY), math.max(C.FOV * 2.2, 4 * pxs * C.FF_FADE_BODY), vlen(ex, ey))
+    local fade = math.max(C.FF_FADE_MIN, 1 - smoothstep(C.FOV * 1.5, C.FOV * 3.0, vlen(ex, ey)))
     local perceive = math.max(smoothstep(C.PERC_V0, C.PERC_V1, sp), st.targetAirborne and 1 or 0)
-    local ffs = (0.88 + 0.12 * num(st.predConf)) * fade * perceive
+    local ffs = C.FF_GAIN * (0.88 + 0.12 * num(st.predConf)) * fade * perceive
     vffx = (p1.X - p0.X) / C.FF_PROBE * ffs
     vffy = (p1.Y - p0.Y) / C.FF_PROBE * ffs
   end
@@ -1771,6 +1811,7 @@ local function releaseAll()
   st.humanMicro = nil; st.humanMicroCd = 0
   st.humanCorr = nil; st.humanCorrCd = 0
   st.prevErrSignX = 0; st.prevErrSignY = 0
+  st.airTime = 0
 end
 
 local function beginHold()
