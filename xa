@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "9.0.0" }
+local MY = { dead = false, conns = {}, version = "9.1.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -53,7 +53,7 @@ local function smoothstep(a, b, x)
 end
 local function expDecay(cur, tgt, tau, dt) return tgt + (cur - tgt) * math.exp(-dt / math.max(tau, 1e-6)) end
 local function rRange(a, b) return a + rnd() * (b - a) end
-local function vlen(x, y) return math.sqrt(x * x + y * y) end
+local function vlen(x, y) return math.sqrt((x or 0) * (x or 0) + (y or 0) * (y or 0)) end
 local function rotate2D(x, y, ang)
   local c, s = math.cos(ang), math.sin(ang)
   return x * c - y * s, x * s + y * c
@@ -114,12 +114,11 @@ local C = {
   OMEGA_TRACK = 32.0, OMEGA_FLICK = 58.0, OMEGA_MAX = 75.0, OMEGA_NEAR_MUL = 0.78,
   OMEGA_COAST = 12.0, Y_OMEGA_MUL = 0.95,
   
-  -- ===== ZETA MÁS ALTO DE CERCA (anti-oscilación) =====
   ZETA_TRACK_MIN = 0.72, ZETA_TRACK_MAX = 0.92,
   ZETA_FLICK_MIN = 0.55, ZETA_FLICK_MAX = 0.75,
-  ZETA_CLOSE_MIN = 0.92,  -- NUEVO: zeta mínimo cuando está MUY cerca
-  ZETA_CLOSE_MAX = 0.98,  -- NUEVO: zeta máximo cuando está MUY cerca
-  CLOSE_DIST = 35.0,      -- NUEVO: distancia para considerar "muy cerca"
+  ZETA_CLOSE_MIN = 0.92,
+  ZETA_CLOSE_MAX = 0.98,
+  CLOSE_DIST = 35.0,
   
   ACC_TAU = 0.025, ACC_MAX = 150000.0, VMAX = 13000.0, OUT_TAU = 0.006, DT_MAX = 0.025,
   FLICK_E0 = 1.2, FLICK_E1 = 5.0,
@@ -135,27 +134,24 @@ local C = {
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
   PRED_CURVE_GAIN = 1.3, PRED_CURVE_MAX_ANG = 0.7,
   
-  -- ===== NUEVO: CONTROL DE VERTICAL DE CERCA =====
   AIR_FF_Y = 0.7,
-  CLOSE_VERT_DIST = 50.0,       -- NUEVO: distancia para limitar lead vertical
-  CLOSE_VERT_MAX = 1.5,         -- NUEVO: lead vertical máximo de cerca (studs)
-  CLOSE_VERT_AIR_CAP = 0.3,     -- NUEVO: si está en el aire y cerca, lead vertical casi 0
+  CLOSE_VERT_DIST = 50.0,
+  CLOSE_VERT_MAX = 1.5,
+  CLOSE_VERT_AIR_CAP = 0.3,
   
-  -- ===== NUEVO: ZONA DE APUNTADO DE CERCA =====
-  CLOSE_ZONE_DIST = 35.0,       -- NUEVO: distancia para forzar zona alta
-  CLOSE_ZONE_T_MIN = 0.08,      -- NUEVO: zoneT mínimo de cerca (cabeza)
-  CLOSE_ZONE_T_MAX = 0.22,      -- NUEVO: zoneT máximo de cerca (pecho alto)
-  CLOSE_WANDER_SCALE = 0.15,    -- NUEVO: reducir wander vertical de cerca (0 = nada)
+  CLOSE_ZONE_DIST = 35.0,
+  CLOSE_ZONE_T_MIN = 0.08,
+  CLOSE_ZONE_T_MAX = 0.22,
+  CLOSE_WANDER_SCALE = 0.15,
   
   THR_K = 0.2, THR_MIN = 3.0, TV_MOVE = 4.0,
   PERC_V0 = 2.0, PERC_V1 = 6.0,
   LAPSE_RATE = 0.25, LAPSE_MIN = 0.06, LAPSE_MAX = 0.14,
   FF_FADE_BODY = 3.0, FF_PROBE = 0.03,
 
-  -- ===== REDUCIR AIR_AIM_T_SHIFT =====
   ZONE_T_MIN = 0.10, ZONE_T_MAX = 0.55, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
   ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.2,
-  AIR_AIM_T_SHIFT = 0.04,       -- ANTES 0.12 → mucho menos shift vertical al saltar
+  AIR_AIM_T_SHIFT = 0.04,
   BODY_CLAMP_PAD = 0.15, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.15,
@@ -288,11 +284,15 @@ local function newSeparator(cfg)
 
   function S.recordSend(ix, iy)
     local slot = S.frame % N
-    S.ringX[slot] = S.ringX[slot] + ix
-    S.ringY[slot] = S.ringY[slot] + iy
+    S.ringX[slot] = S.ringX[slot] + (ix or 0)
+    S.ringY[slot] = S.ringY[slot] + (iy or 0)
   end
 
   function S.step(rawX, rawY, yaw, pitch, dt, camOk)
+    rawX = rawX or 0
+    rawY = rawY or 0
+    yaw = yaw or 0
+    pitch = pitch or 0
     S.frame = S.frame + 1
     local slot = S.frame % N
     S.ringX[slot] = 0; S.ringY[slot] = 0
@@ -815,30 +815,24 @@ local function computeAimWorld(char, dt)
   local topY = headTopY - 0.1
   local botY = feetY + 0.3
   
-  -- ===== NUEVO: ZONA DE APUNTADO DE CERCA =====
-  -- Si está muy cerca, forzar apuntado alto (cabeza/pecho) y reducir wander vertical
   local isClose = st.targetWorldD < C.CLOSE_ZONE_DIST
   local closeFactor = isClose and (1 - smoothstep(15, C.CLOSE_ZONE_DIST, st.targetWorldD)) or 0
   
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local normalTgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
   
-  -- Si está cerca, mezclar hacia zona alta (cabeza/pecho alto)
   local closeTgt = lerp(C.CLOSE_ZONE_T_MIN, C.CLOSE_ZONE_T_MAX, v * 0.3 + 0.5)
   local tgt = lerp(normalTgt, closeTgt, closeFactor)
   
   if st.lockAge < C.ZONE_NO_HEAD_T then tgt = math.min(tgt, math.max(C.ZONE_T_FIRST_MIN, closeTgt)) end
   s.zoneT = expDecay(s.zoneT, tgt, C.ZONE_TAU, dt)
   
-  -- ===== NUEVO: REDUCIR AIR_AIM_T_SHIFT DE CERCA =====
-  local airShift = st.airTShift * (1 - closeFactor * 0.8)
+  local airShift = st.airTShift * (1 - closeFactor * 0.85)
   local t = clamp(s.zoneT + airShift, 0.04, 0.78)
   local y = lerp(topY, botY, t)
   if st.groundY then y = math.max(y, st.groundY + 0.5) end
   
-  -- ===== NUEVO: REDUCIR WANDER VERTICAL DE CERCA =====
   local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
-  -- Wander vertical reducido de cerca
   local vertWander = fbm1(s.noiseT * 0.3, 500 + s.seed, 2) * 0.15 * (1 - closeFactor * (1 - C.CLOSE_WANDER_SCALE))
   y = y + vertWander
   
@@ -1089,6 +1083,7 @@ local function selectTarget(cursor, dt)
 end
 
 local function pushHistory(rootPos)
+  if not rootPos then return end
   local t = clock()
   if st.lastHistPos and st.lastHistTime > 0 then
     local dt_ = t - st.lastHistTime
@@ -1110,6 +1105,7 @@ local function pushHistory(rootPos)
 end
 
 local function updateKin(pos, t)
+  if not pos or not t then return end
   local px0, py0, pz0 = pos.X, pos.Y, pos.Z
   if not st.kinInit then
     st.kinX, st.kinY, st.kinZ = px0, py0, pz0
@@ -1127,6 +1123,7 @@ local function updateKin(pos, t)
   local dtS = t - st.kinLastT
   if dtS < 0.002 then return end
   local lp = st.kinLastPos
+  if not lp then return end
   local mdx, mdy, mdz = px0 - lp[1], py0 - lp[2], pz0 - lp[3]
   local moved = math.sqrt(mdx * mdx + mdy * mdy + mdz * mdz)
   if moved < C.KIN_MIN_MOVE then
@@ -1168,8 +1165,11 @@ local function updatePred(dt)
   local n = #st.hist
   if n < 1 then return end
   local last = st.hist[n]
+  if not last or not last.pos or not last.t then return end
   updateKin(last.pos, last.t)
-  local srcX, srcZ, srcY = st.kinVX, st.kinVZ, st.kinVY
+  local srcX = st.kinVX or 0
+  local srcZ = st.kinVZ or 0
+  local srcY = st.kinVY or 0
   local vmag = math.sqrt(srcX * srcX + srcZ * srcZ)
   if vmag > 0.3 then
     local dx, dz = srcX / vmag, srcZ / vmag
@@ -1184,7 +1184,7 @@ local function updatePred(dt)
   end
   st.dirChangeT = math.max(st.dirChangeT - dt, 0)
   local tau = vmag > C.PRED_INERTIA_FAST_VEL and C.PRED_INERTIA_FAST_TAU or C.PRED_INERTIA_TAU
-  local pmag = math.sqrt(st.predVx * st.predVx + st.predVz * st.predVz)
+  local pmag = math.sqrt((st.predVx or 0) * (st.predVx or 0) + (st.predVz or 0) * (st.predVz or 0))
   if st.predInit and pmag > 2 then
     if vmag > 2 then
       local dotv = (srcX * st.predVx + srcZ * st.predVz) / (vmag * pmag)
@@ -1200,13 +1200,13 @@ local function updatePred(dt)
     st.predVz = expDecay(st.predVz, srcZ, tau, dt)
     st.predVy = expDecay(st.predVy, srcY, 0.05, dt)
   end
-  local ffm = math.sqrt(st.ffVx * st.ffVx + st.ffVz * st.ffVz)
+  local ffm = math.sqrt((st.ffVx or 0) * (st.ffVx or 0) + (st.ffVz or 0) * (st.ffVz or 0))
   local ffTau = (vmag < ffm) and C.FF_VEL_TAU_DOWN or C.FF_VEL_TAU
   st.ffVx = expDecay(st.ffVx, srcX, ffTau, dt)
   st.ffVz = expDecay(st.ffVz, srcZ, ffTau, dt)
   local vX, vZ = srcX - st.predVx, srcZ - st.predVz
   st.predVar = expDecay(st.predVar, math.sqrt(vX * vX + vZ * vZ), 0.10, dt)
-  st.lastTargetVel = math.sqrt(st.predVx * st.predVx + st.predVz * st.predVz)
+  st.lastTargetVel = math.sqrt((st.predVx or 0) * (st.predVx or 0) + (st.predVz or 0) * (st.predVz or 0))
   local conf = 1.0
   if st.predVar > C.PRED_VARIANCE_MAX then conf = conf * clamp(1 - (st.predVar - C.PRED_VARIANCE_MAX) / 8.0, 0, 1) end
   if st.predictability < C.PRED_CONSISTENCY_MIN then
@@ -1233,6 +1233,7 @@ local function lateralizeVel(vx, vz)
 end
 
 local function pushAim(t, p, v)
+  if not t or not p or not v then return end
   local b = st.buf
   b[#b + 1] = {t = t, p = p, v = v}
   while #b > 2 and (t - b[2].t) > 1.0 do table.remove(b, 1) end
@@ -1241,8 +1242,8 @@ end
 local function sampleAim(tq)
   local b = st.buf
   local n = #b
-  if n == 0 then return nil end
-  if tq < b[1].t then return nil end
+  if n == 0 then return nil, nil end
+  if tq < b[1].t then return nil, nil end
   if tq >= b[n].t then return b[n].p, b[n].v end
   for i = n, 2, -1 do
     if b[i - 1].t <= tq then
@@ -1270,7 +1271,6 @@ local function computeAim(char, dt, cursor)
   local hum = char:FindFirstChildOfClass("Humanoid")
   st.targetAirborne = (hum and hum.FloorMaterial == Enum.Material.Air) or false
   
-  -- ===== NUEVO: REDUCIR airTShift DE CERCA =====
   local closeFactor = st.targetWorldD < 50 and (1 - smoothstep(15, 50, st.targetWorldD)) or 0
   local targetAirShift = st.targetAirborne and C.AIR_AIM_T_SHIFT or 0
   st.airTShift = expDecay(st.airTShift, targetAirShift * (1 - closeFactor * 0.85), 0.12, dt)
@@ -1298,7 +1298,7 @@ local function computeAim(char, dt, cursor)
   st.aimWorld = base
 
   local now = clock()
-  local vel = Vector3.new(st.kinVX, st.kinVY, st.kinVZ)
+  local vel = Vector3.new(st.kinVX or 0, st.kinVY or 0, st.kinVZ or 0)
   if st.prefill then
     st.prefill = false
     st.buf = {}
@@ -1309,7 +1309,7 @@ local function computeAim(char, dt, cursor)
   updateRT(dt)
 
   local D, vD = sampleAim(now - st.rt)
-  if not D then return "wait" end
+  if not D or not vD then return "wait" end
 
   local pxs = camera.ViewportSize.Y / (2 * math.max(st.targetWorldD, 1) * math.tan(math.rad(camera.FieldOfView) * 0.5))
   local hw = clamp(C.BODY_HALF_W * pxs, 3, 90)
@@ -1339,11 +1339,9 @@ local function computeAim(char, dt, cursor)
   end
   if st.tpIgnore > 0 then st.tpIgnore = st.tpIgnore - dt; lx, lz = 0, 0 end
   
-  -- ===== NUEVO: LIMITAR LEAD VERTICAL DE CERCA =====
   local ly = 0
   if st.targetAirborne then
     local rawLy = vD.Y * math.max(leadT, 0.05) * C.AIR_FF_Y
-    -- Si está cerca, limitar el lead vertical para que no flickee al aire
     if st.targetWorldD < C.CLOSE_VERT_DIST then
       local closeVertFactor = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
       local maxLy = lerp(C.CLOSE_VERT_AIR_CAP, C.CLOSE_VERT_MAX, 1 - closeVertFactor)
@@ -1385,7 +1383,6 @@ local function computeAim(char, dt, cursor)
   local vffx, vffy = 0, 0
   local fvx, fvz = lateralizeVel(vD.X, vD.Z)
   local fvy = (st.targetAirborne and vD.Y or 0) * C.AIR_FF_Y
-  -- ===== NUEVO: LIMITAR FEEDFORWARD VERTICAL DE CERCA =====
   if st.targetWorldD < C.CLOSE_VERT_DIST and st.targetAirborne then
     local closeVertFactor = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
     fvy = fvy * (1 - closeVertFactor * 0.85)
@@ -1402,7 +1399,7 @@ local function computeAim(char, dt, cursor)
 end
 
 local function newImpulse(dx, dy, tx, ty)
-  return { dx = dx, dy = dy, tx = math.max(tx, 0.03), ty = math.max(ty, 0.03), age = 0,
+  return { dx = dx or 0, dy = dy or 0, tx = math.max(tx or 0.03, 0.03), ty = math.max(ty or 0.03, 0.03), age = 0,
            ppx = 0, ppy = 0, done = false }
 end
 
@@ -1540,12 +1537,10 @@ local function stepSpring(ex, ey, vffx, vffy, hw, bh, dt, coast)
     omega = lerp(C.OMEGA_TRACK, C.OMEGA_FLICK, flickK)
     zeta = lerp(st.zetaTrack, st.zetaFlick, flickK)
     
-    -- ===== NUEVO: AUMENTAR ZETA DE CERCA (anti-oscilación) =====
     if dist < C.CLOSE_DIST then
       local closeFactor = 1 - smoothstep(10, C.CLOSE_DIST, dist)
       local closeZeta = lerp(C.ZETA_CLOSE_MIN, C.ZETA_CLOSE_MAX, closeFactor)
       zeta = math.max(zeta, closeZeta)
-      -- También reducir omega de cerca para que no se vaya a la chucha
       local omegaCloseMul = lerp(1.0, 0.65, closeFactor)
       omega = omega * omegaCloseMul
     end
@@ -1709,14 +1704,14 @@ local function step(dt)
   if status == "ok" then
     if st.wasHidden then st.wasHidden = false; st.hideTravel = 0 end
 
-    local eMag = vlen(ex, ey)
+    local eMag = vlen(ex or 0, ey or 0)
     local busy = st.userMoveInf > 0.6
 
-    local burstX, burstY = updateBurst(dt, ex, ey, eMag, busy)
-    local vboostX, vboostY = updateVBoost(dt, ex, ey, eMag)
-    local snapX, snapY = updateSnap(dt, ex, ey, eMag, busy)
+    local burstX, burstY = updateBurst(dt, ex or 0, ey or 0, eMag, busy)
+    local vboostX, vboostY = updateVBoost(dt, ex or 0, ey or 0, eMag)
+    local snapX, snapY = updateSnap(dt, ex or 0, ey or 0, eMag, busy)
 
-    fx, fy = stepSpring(ex, ey, vffx, vffy, hw, bh, dt, false)
+    fx, fy = stepSpring(ex or 0, ey or 0, vffx or 0, vffy or 0, hw or 10, bh or 10, dt, false)
 
     fx = fx + burstX + vboostX + snapX
     fy = fy + burstY + vboostY + snapY
