@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "8.0.0" }
+local MY = { dead = false, conns = {}, version = "9.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -86,11 +86,11 @@ end
 local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
-  BASE_ASSIST = 14.0,
-  SPEED = 18.0,
+  BASE_ASSIST = 12.0,
+  SPEED = 16.0,
   ASSIST_MOVE_V0 = 170.0,
   ASSIST_HOLD_T = 0.8,
-  ASSIST_MOVE_GAIN = 0.4,
+  ASSIST_MOVE_GAIN = 0.35,
 
   FOV = 380, FOV_CURRENT_HYST = 1.5,
   NEAR_FOV_DIST = 45.0, NEAR_FOV_MULT = 1.3,
@@ -116,29 +116,30 @@ local C = {
   SWITCH_MIN_INTERVAL = 0.01, SWITCH_DWELL = 0.08, SWITCH_STEER_SPEED = 180.0,
   STEER_HOLD_TAU = 0.35, SWITCH_MARGIN = 6.0, KEEP_BONUS = 5.0, SCORE_DIST_W = 0.03,
   SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
-  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.7, SWITCH_ACC0 = 0.55, SWITCH_VCAP = 1200.0,
+  SWITCH_RAMP_T = 0.40, SWITCH_K0 = 0.7, SWITCH_ACC0 = 0.55, SWITCH_VCAP = 1000.0,
   SWITCH_JUMP_BLOCK = 0.45, RECENT_DROP_T = 0.5,
   STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
 
-  -- ===== TRACKING LIMPIO (sin acumulaciones) =====
-  TRACK_TAU = 0.25,
-  TRACK_K_MAX = 90.0,
-  VTAU_FAR = 0.10,
-  VTAU_NEAR = 0.04,
-  TRACK_LAG_COMP = 0.3,        -- ANTES 0.82 → NO más velocidad acumulada
-  TRACK_ACCEL = 120000.0,
-  TRACK_VMAX = 6000.0,
-  ALPHA_MAX = 0.82,
-  PRED_COMP = 0.85, OUT_TAU = 0.012,
-  FF_GAIN = 1.0, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
+  -- ===== TRACKING ULTRA SUAVE (sin predicts exagerados) =====
+  TRACK_TAU = 0.30,          -- ANTES 0.25 → mucho más suave
+  TRACK_K_MAX = 70.0,        -- ANTES 90
+  VTAU_FAR = 0.12,
+  VTAU_NEAR = 0.05,
+  TRACK_LAG_COMP = 0.15,     -- ANTES 0.3 → casi eliminado
+  TRACK_ACCEL = 80000.0,     -- ANTES 120000 → acelera más suave
+  TRACK_VMAX = 4000.0,       -- ANTES 6000 → velocidad máxima menor
+  ALPHA_MAX = 0.75,          -- ANTES 0.82 → menos reactivo por frame
+  PRED_COMP = 0.80, OUT_TAU = 0.020,  -- ANTES 0.012 → salida más suave
+  FF_GAIN = 0.9, FF_FADE_BODY = 3.0, FF_ACC_T = 0.13,
   Y_GAIN = 1.0, DOWN_GAIN = 1.0, Y_ASYNC_MIN = 0.85,
   LOCK_Y_UP_T = 0.3, LOCK_Y_UP_MIN = 0.8, AIR_UP_Y_SCALE = 0.8,
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20, CALIB_SCALE = 1.0,
-  PG_ATTACK = 0.06, PG_RELEASE = 0.12,
-  GAIN_SUPER = 1.0, GAIN_E0 = 25.0, GAIN_E1 = 140.0,
-  GAIT_AMP = 0.04, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.96, PERSONA_MAX = 1.06,
-  MPAUSE_CHANCE = 0.05, MPAUSE_SCALE = 0.85,
+  PG_ATTACK = 0.07, PG_RELEASE = 0.14,
+  GAIN_SUPER = 0.9, GAIN_E0 = 30.0, GAIN_E1 = 150.0,
+  GAIT_AMP = 0.03, GAIT_MIN = 0.22, GAIT_MAX = 0.5, PERSONA_MIN = 0.97, PERSONA_MAX = 1.04,
+  MPAUSE_CHANCE = 0.04, MPAUSE_SCALE = 0.88,
 
+  -- ===== ANTI RECOIL ADAPTATIVO (funciona SIEMPRE que dispares) =====
   ANTI_RECOIL_ENABLE = true,
   ANTI_DEAD = 0.20,
   ANTI_TAU = 0.025,
@@ -169,58 +170,58 @@ local C = {
 
   ZONE_W = 1.3, ZONE_H = 2.6, ZONE_MIN_PX = 6.0, ZONE_MAX_W = 70.0, ZONE_MAX_H = 110.0,
   ZONE_OUT = 1.05, ZONE_BOOST = 1.20, ZONE_JUMP = 1.6, JUMP_MIN_PX = 22.0,
-  TRACK_PULL_MIN = 0.70,
-  TRACK_PULL_MOVING = 0.90,
-  TRACK_DEAD_IN = 0.30, TRACK_DEAD_OUT = 0.95,
-  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.65,
-  ARC_AMP = 0,               -- ANTES 0.28 → NO más rebotes artificiales
+  TRACK_PULL_MIN = 0.65,
+  TRACK_PULL_MOVING = 0.85,
+  TRACK_DEAD_IN = 0.32, TRACK_DEAD_OUT = 0.95,
+  CLOSE_PULL_NEAR = 10.0, CLOSE_PULL_FAR = 45.0, CLOSE_PULL_MIN = 0.60,
+  ARC_AMP = 0,
   ARC_FREQ = 0.4, ARC_NEAR = 14.0, ARC_FAR = 70.0, ARC_BIAS_W = 0.6,
 
   REST_VEL = 2.0, REST_IN_TAU = 0.45, REST_OUT_TAU = 0.08, REST_ZONE = 0.25, REST_LEAVE = 0.6, REST_DELAY = 0.25,
 
-  -- ===== TIEMPO DE REACCIÓN SOLO PARA MOVIMIENTOS RÁPIDOS =====
-  RT_MIN = 0.08,             -- ANTES 0.18 → más rápido cuando hay movimiento real
-  RT_MAX = 0.18,             -- ANTES 0.27
-  RT_SLOW_MUL = 1.0,         -- ANTES 1.2
-  RT_FAST_MUL = 0.85,        -- ANTES 0.9
-  RT_V0 = 5.0,               -- ANTES 2.0 → solo reacciona a velocidad > 5
-  RT_V1 = 20.0,              -- ANTES 16.0
+  RT_MIN = 0.08,
+  RT_MAX = 0.18,
+  RT_SLOW_MUL = 1.0,
+  RT_FAST_MUL = 0.85,
+  RT_V0 = 5.0,
+  RT_V1 = 20.0,
   RT_FIRST = 0.95,
   JUMP_RT_MULT = 1.1, JUMP_VY = 12.0,
   FIRST_PULL = 0.6, FIRST_FF = 0.7, LOST_PULL = 0.5, LOST_FF = 0.5,
   RT2_MIN = 0.05, RT2_MAX = 0.09, MAX_RETRIES = 2,
 
   JUMP_BASE = 0.07, JUMP_PER_PX = 0.0003, JUMP_MIN = 0.08, JUMP_MAX = 0.18,
-  JUMP_LAND = 0.92, JUMP_ARC = 0.15, JUMP_LEAD = 0.3, JUMP_PULL = 0.28,
+  JUMP_LAND = 0.92, JUMP_ARC = 0.10,  -- ANTES 0.15 → menos curva
+  JUMP_LEAD = 0.3, JUMP_PULL = 0.28,
   JUMP_Y_SCALE = 0.9, JUMP_Y_SLOW = 1.25, WALL_BLOCK_T = 0.25,
 
   -- ===== SNAP FLICK (flick REAL cuando está lejos) =====
   SNAP_ENABLE = true,
-  SNAP_MIN_ERR = 40.0,         -- solo dispara cuando el error es > 40px
+  SNAP_MIN_ERR = 40.0,
   SNAP_MAX_ERR = 300.0,
-  SNAP_GAIN = 0.85,            -- fuerza del flick
-  SNAP_DUR = 0.12,             -- duración del impulse
-  SNAP_COOLDOWN = 0.35,        -- cooldown entre flicks
+  SNAP_GAIN = 0.80,
+  SNAP_DUR = 0.16,           -- ANTES 0.12 → más gradual
+  SNAP_COOLDOWN = 0.35,
   SNAP_Y_SCALE = 0.85,
-  SNAP_CANCEL_UM = 25.0,       -- se cancela si mueves el mouse
+  SNAP_CANCEL_UM = 25.0,
 
-  -- ===== PULSES SUAVES (micro-correcciones, no flicks) =====
+  -- ===== PULSES SUAVES =====
   PULSE_ENABLE = true, PULSE_MIN_ZONE = 0.50, PULSE_MAX_ZONE = 1.30,
-  PULSE_GAIN = 0.55,
-  PULSE_DUR = 0.08,
-  PULSE_T_MIN = 0.25,
-  PULSE_T_MAX = 0.55,
+  PULSE_GAIN = 0.50,
+  PULSE_DUR = 0.10,          -- ANTES 0.08 → más suave
+  PULSE_T_MIN = 0.28,
+  PULSE_T_MAX = 0.58,
   PULSE_Y_SCALE = 0.85,
 
-  CORR_ENABLE = false,         -- DESACTIVADO (reemplazado por SNAP)
+  CORR_ENABLE = false,
 
-  BOOST_RATE = 0,              -- ANTES 3.5 → ELIMINADO (causa velocidad acumulada)
-  BOOST_MAX = 0,               -- ANTES 2.0 → ELIMINADO
+  BOOST_RATE = 0,
+  BOOST_MAX = 0,
   BOOST_DECAY_TAU = 0.15,
-  ADAPT_K_AMT = 0.3, ADAPT_V1 = 700.0,
-  TREND_BOOST = 0,             -- ANTES 0.7 → ELIMINADO
+  ADAPT_K_AMT = 0.25, ADAPT_V1 = 700.0,
+  TREND_BOOST = 0,
   TREND_V0 = 25.0, TREND_V1 = 180.0,
-  CLOSE_BOOST_AMT = 0.3, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
+  CLOSE_BOOST_AMT = 0.25, CLOSE_BOOST_NEAR = 10.0, CLOSE_BOOST_FAR = 65.0,
 
   FOV_SETTLE_T = 0.2, FOV_RATE_THR = 40.0, FOV_X_SCALE = 0.85, FOV_Y_SCALE = 0.6,
 
@@ -229,8 +230,8 @@ local C = {
   NUDGE_MIN_PX = 4.0, NUDGE_MAX_PX = 32.0, NUDGE_DUR = 0.11, NUDGE_COOLDOWN = 0.30,
 
   ZONE_T_MIN = 0.08, ZONE_T_MAX = 0.55, ZONE_T_FIRST_MIN = 0.18, ZONE_NO_HEAD_T = 1.5,
-  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.18, AIR_AIM_T_SHIFT = 0.12,
-  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.20, LOOSE_FREQ = 0.22, MICRO_AMP = 0,  -- ANTES 0.12 → ELIMINADO
+  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.15, AIR_AIM_T_SHIFT = 0.12,
+  BODY_CLAMP_PAD = 0.15, LOOSE_FRAC = 0.18, LOOSE_FREQ = 0.22, MICRO_AMP = 0,
 
   HEIGHT_SAME_MAX = 2.0,
   HEIGHT_ABOVE_MIN = -0.5,
@@ -241,14 +242,15 @@ local C = {
 
   KIN_ALPHA = 0.55, KIN_BETA = 0.21, KIN_MIN_MOVE = 0.012, KIN_MAX_HOLD = 0.15,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_T_BASE = 0.10, PRED_T_DIST = 0.0003, PRED_T_MAX = 0.25,
-  PRED_GAIN = 0.6,             -- ANTES 0.95 → NO más predict abusivo
-  PRED_CURVE_GAIN = 0.7, PRED_CURVE_MAX_ANG = 0.5,
-  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 3.0,  -- ANTES 6 → NO más overshoots
+  PRED_GAIN = 0.3,             -- ANTES 0.6 → MUCHO más conservador
+  PRED_CURVE_GAIN = 0.5, PRED_CURVE_MAX_ANG = 0.4,
+  PRED_RADIAL_KEEP = 0.12, PRED_MAX = 1.5,  -- ANTES 3.0 → límite mucho menor
   LEAD_SMOOTH_TAU = 0.07,
   PRED_CLOSE_NEAR = 4.0, PRED_CLOSE_FAR = 25.0, PRED_CLOSE_MIN_SCALE = 0.7,
-  PRED_BODY_CAP = 3.0, PRED_BODY_CAP_FAR = 5.0,
+  PRED_BODY_CAP = 1.0,         -- ANTES 3.0
+  PRED_BODY_CAP_FAR = 2.0,     -- ANTES 5.0
   PRED_FAR_START = 80.0, PRED_FAR_END = 400.0,
-  PRED_SCREEN_BODY = 2.0, PRED_SCREEN_BODY_MAX = 200.0, PRED_SCREEN_MIN = 38.0,
+  PRED_SCREEN_BODY = 1.5, PRED_SCREEN_BODY_MAX = 150.0, PRED_SCREEN_MIN = 38.0,
   PRED_RAMP_TAU = 0.22, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
   PRED_INERTIA_TAU = 0.12, PRED_INERTIA_FAST_TAU = 0.08, PRED_INERTIA_FAST_VEL = 30.0,
   FF_VEL_TAU = 0.05, FF_VEL_TAU_DOWN = 0.025,
@@ -259,7 +261,7 @@ local C = {
   SURFACE_MARGIN = 1.5, SURFACE_VEL_MIN = 5.0, AIR_LEAD_FALL = 0.07, AIR_Y_MAX = 3.5,
   TP_JUMP_STUDS = 20.0, TP_RESET_T = 0.45, PRED_SAMPLE_MAX_JUMP = 14.0, PRED_SAMPLE_MAX_VEL = 90.0,
 
-  AMB_ENABLE = false,          -- DESACTIVADO (causa comportamientos raros)
+  AMB_ENABLE = false,
 
   USER_MOVE_VEL_THRESH = 450.0, USER_MOVE_ALONG_RELIEF = 0.9,
   USER_MOVE_ATTACK_TAU = 0.08, USER_MOVE_RELEASE_TAU = 0.12,
@@ -271,24 +273,24 @@ local C = {
   SEP_K_SAMPLES = 24, SEP_K_MIN_RAW = 2.0, SEP_PITCH_LIMIT = 1.35,
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
-  SPEED_HARD_CAP = 1200.0,
-  ERRCAP = 1.5,
-  ERRCAP_MIN = 10.0,
+  SPEED_HARD_CAP = 800.0,    -- ANTES 1200 → techo más bajo
+  ERRCAP = 1.2,              -- ANTES 1.5
+  ERRCAP_MIN = 8.0,          -- ANTES 10.0
 
-  NEAR_SPEED = 0.20, NEAR_D0 = 8.0, NEAR_D1 = 35.0,
+  NEAR_SPEED = 0.18, NEAR_D0 = 8.0, NEAR_D1 = 35.0,
   FAR_SLOW = 0.15,
   FAR_D0 = 150.0,
   FAR_D1 = 600.0,
 
   BODY_WANDER_PULL = 0.06, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
   BODY_MARGIN_X = 0.25, BODY_MARGIN_Y = 0.08,
-  OVERSHOOT_P = 0.35,
-  OV_MIN = 0.03, OV_MAX = 0.08,
+  OVERSHOOT_P = 0.30,
+  OV_MIN = 0.02, OV_MAX = 0.06,
   TV_LEAVE = 5.0, PERCEIVE_V0 = 1.2, PERCEIVE_V1 = 4.5, DEAD_PX = 0.8, DEAD_SENS = 0.5,
   DOWN_V0 = 40.0, DOWN_V1 = 220.0, DOWN_HOLD_T = 0.35,
-  BRAKE_DECEL = 22000.0,
-  INT_GAIN = 0,                -- ANTES 8.0 → ELIMINADO (causa overshoots)
-  INT_MAX = 0,                 -- ANTES 350.0 → ELIMINADO
+  BRAKE_DECEL = 18000.0,     -- ANTES 22000 → frena más suave
+  INT_GAIN = 0,
+  INT_MAX = 0,
   COAST_TAU = 0.25,
   JUMP_REACT_MIN = 0.16, JUMP_REACT_MAX = 0.26, JUMP_Y_FLICK = 0.8, AIR_FF_Y = 0.7,
   PULL_FAR0 = 1.8, PULL_FAR1 = 4.5, PULL_FAR_MIN = 0.35,
@@ -323,7 +325,6 @@ local st = {
   evState = "in", evTimer = 0, evRetries = 0, waitPull = 0.2, waitFF = 0.2, jumpBlockT = 0,
   jump = nil, pulse = nil, pulseTimer = 0.5,
 
-  -- SNAP FLICK state
   snapImp = nil, snapCd = 0,
 
   corrImp = nil, corrCd = 0, corrStallT = 0, corrLastErr = 0,
@@ -667,16 +668,19 @@ local function resetAntiProfile()
   st.antiNoRecoilT = 0
 end
 
+-- ===== ANTI RECOIL: funciona SIEMPRE que dispares (independiente del target) =====
 local function updateAntiRecoil(dt)
   if not C.ANTI_RECOIL_ENABLE then
     st.antiX, st.antiY = 0, 0
     return
   end
 
-  local firing = st.m1 and C.FIRE_HOLD_T or math.max(st.fireT - dt, 0) > 0
-  if st.m1 then st.fireT = C.FIRE_HOLD_T else st.fireT = math.max(st.fireT - dt, 0) end
-  if st.holding and math.abs(Sep.gamePxY or 0) > 1.2 then
-    st.fireT = math.max(st.fireT, 0.35)
+  -- Detectar si está disparando (click izquierdo presionado)
+  local firing = st.m1
+  if firing then
+    st.fireT = C.FIRE_HOLD_T
+  else
+    st.fireT = math.max(st.fireT - dt, 0)
   end
 
   local gx, gy = Sep.gamePxX or 0, Sep.gamePxY or 0
@@ -698,8 +702,10 @@ local function updateAntiRecoil(dt)
     return
   end
 
+  -- Detectar si hay recoil REAL
   local hasRealRecoil = math.abs(gx) > 0.3 or math.abs(gy) > 0.3
 
+  -- MODO ADAPTATIVO: funciona SIEMPRE que dispares, independiente del target
   if st.fireT > 0 and hasRealRecoil then
     st.antiNoFireT = 0
     st.antiNoRecoilT = 0
@@ -778,6 +784,7 @@ local function updateAntiRecoil(dt)
     end
 
   else
+    -- No está disparando o no hay recoil: decaer
     st.antiNoRecoilT = st.antiNoRecoilT + dt
 
     local decayTau = C.ANTI_DRIFT_DECAY_TAU
@@ -1157,7 +1164,6 @@ local function targetAlive(char)
   return char:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
--- ===== TIEMPO DE REACCIÓN: solo para movimientos rápidos =====
 local function reactDelay(first)
   local tv = st.lastTargetVel
   local trp = st.targetChar and st.targetChar:FindFirstChild("HumanoidRootPart")
@@ -1166,9 +1172,8 @@ local function reactDelay(first)
     tv = math.max(tv, math.sqrt(av.X * av.X + av.Z * av.Z))
   end
   
-  -- Solo aplicar RT si el enemigo se mueve rápido (> 5 studs/s)
   if tv < C.RT_V0 then
-    return first and 0.05 or 0.02  -- casi instantáneo si está quieto
+    return first and 0.05 or 0.02
   end
   
   local rt = rRange(C.RT_MIN, C.RT_MAX)
@@ -1212,6 +1217,9 @@ local function dropTarget()
   st.amb = {active = false}; st.ambW = 0
   st.jump = nil; st.pulse = nil; st.snapImp = nil; st.corrImp = nil; st.nudge = nil
   st.lostTimer = 0; st.lostTravel = 0
+  -- Resetear velocidad de tracking para que no siga en el aire
+  st.vx = st.vx * 0.3
+  st.vy = st.vy * 0.3
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1385,7 +1393,7 @@ end
 
 local function selectTarget(cursor, dt)
   if st.targetChar and not targetAlive(st.targetChar) then
-    dropTarget(); st.vx = st.vx * 0.3; st.vy = st.vy * 0.3
+    dropTarget()
   end
   local steer = clamp((st.mouseSpeedSmooth or 0) / C.SWITCH_STEER_SPEED, 0, 1)
   st.steer = steer
@@ -1837,15 +1845,12 @@ local function updateNudge(dt, latX, latZ, vffx, vffy, busy)
   return 0, 0
 end
 
--- ===== SNAP FLICK: flick REAL cuando el error es grande =====
 local function updateSnapFlick(dt, errX, errY, eMag, busy, impG)
   st.snapCd = math.max(st.snapCd - dt, 0)
   if not C.SNAP_ENABLE then return 0, 0 end
 
-  -- Si hay snap activo, procesarlo
   if st.snapImp then
     local um = vlen(st.mouseDeltaX, st.mouseDeltaY)
-    -- Cancelación: si mueves el mouse, se corta
     if um > C.SNAP_CANCEL_UM then
       st.snapImp = nil
       return 0, 0
@@ -1857,10 +1862,8 @@ local function updateSnapFlick(dt, errX, errY, eMag, busy, impG)
 
   if busy or st.snapCd > 0 then return 0, 0 end
 
-  -- Solo dispara snap si el error es GRANDE (> 40px)
   if eMag < C.SNAP_MIN_ERR then return 0, 0 end
 
-  -- Flick de corrección: UN impulse fuerte y natural
   local pmx, pmy = pendingMouse()
   local cx = errX - pmx * st.sensX
   local cy = errY - pmy * st.sensY
@@ -1871,9 +1874,8 @@ local function updateSnapFlick(dt, errX, errY, eMag, busy, impG)
     local dx = cx * gain
     local dy = cy * gain * C.SNAP_Y_SCALE
     
-    -- Limitar magnitud máxima
     local dm = vlen(dx, dy)
-    local maxMag = math.min(eMag * 0.9, 200)  -- no más del 90% del error, máx 200px
+    local maxMag = math.min(eMag * 0.9, 200)
     if dm > maxMag then
       local s = maxMag / dm
       dx, dy = dx * s, dy * s
@@ -1978,8 +1980,8 @@ local function solve(cursor, aimX, aimY, dt)
   st.rest = expDecay(st.rest, restTarget, restTarget > st.rest and C.REST_IN_TAU or C.REST_OUT_TAU, dt)
   local restK = 1 - st.rest
 
-  local axisMulX = 1 + fbm1(st.humanT * 0.35, 700, 2) * 0.15
-  local axisMulY = 1 + fbm1(st.humanT * 0.41, 701, 2) * 0.15
+  local axisMulX = 1 + fbm1(st.humanT * 0.35, 700, 2) * 0.12
+  local axisMulY = 1 + fbm1(st.humanT * 0.41, 701, 2) * 0.12
 
   local fadeS = math.max(C.FOV * 1.15, 2 * pxPerStud * C.FF_FADE_BODY)
   local fadeE = math.max(C.FOV * 2.2, fadeS * 1.9)
@@ -2120,7 +2122,6 @@ local function solve(cursor, aimX, aimY, dt)
     end
   end
 
-  -- SNAP FLICK (flick REAL cuando está lejos)
   local snapX, snapY = updateSnapFlick(dt, errX, errY, eMag, busy, impG)
 
   local nvx, nvy = 0, 0
@@ -2231,7 +2232,6 @@ local function solve(cursor, aimX, aimY, dt)
     if st.yimp.done then st.yimp = nil end
   end
   
-  -- Sumar todos los impulsos: jump + pulse + nudge + yimp + SNAP
   local fx = st.vx * st.dtS + (jx + pulseX + nvx + yix) * impG + snapX
   local fy = st.vy * st.dtS + (jy + pulseY + nvy + yiy) * impG + snapY
 
@@ -2304,7 +2304,8 @@ local function releaseAll()
   st.aimInit = false
   st.intX, st.intY = 0, 0; st.yimp = nil; st.yHold = 0
   st.corrCd = 0; st.corrStallT = 0; st.corrLastErr = 0
-  if C.ANTI_ADAPT_ENABLE then resetAntiProfile() end
+  -- NO resetear anti recoil si está disparando
+  if C.ANTI_ADAPT_ENABLE and not st.m1 then resetAntiProfile() end
 end
 
 local function beginHold()
