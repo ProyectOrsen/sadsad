@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "12.0.0" }
+local MY = { dead = false, conns = {}, version = "13.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -103,10 +103,6 @@ local function minJerkPos(t)
   t = clamp(t, 0, 1)
   return 10 * t ^ 3 - 15 * t ^ 4 + 6 * t ^ 5
 end
-local function minJerkVel(t)
-  t = clamp(t, 0, 1)
-  return 30 * t ^ 2 - 60 * t ^ 3 + 30 * t ^ 4
-end
 
 local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
@@ -136,41 +132,40 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  OMEGA_TRACK = 42.0, OMEGA_FLICK = 72.0, OMEGA_MAX = 90.0, OMEGA_NEAR_MUL = 0.88,
-  OMEGA_COAST = 14.0, Y_OMEGA_MUL = 0.95,
+  TRACK_GAIN_FAR = 60.0,
+  TRACK_GAIN_NEAR = 30.0,
+  TRACK_GAIN_ERR = 70.0,
+  TRACK_CLOSE_MUL = 1.0,
+  TRACK_FAR_MUL = 1.0,
+  TRACK_MAX_STEP = 400.0,
+  TRACK_DEADZONE = 0.6,
+  TRACK_OUT_TAU = 0.004,
+  DT_MAX = 0.025,
 
-  ZETA_TRACK_MIN = 0.74, ZETA_TRACK_MAX = 0.92,
-  ZETA_FLICK_MIN = 0.60, ZETA_FLICK_MAX = 0.78,
-  ZETA_CLOSE_MIN = 0.80, ZETA_CLOSE_MAX = 0.90,
-  CLOSE_DIST = 42.0, CLOSE_OMEGA_MUL = 0.98,
-
-  ACC_TAU = 0.016, ACC_MAX = 220000.0, VMAX = 18000.0, OUT_TAU = 0.004, DT_MAX = 0.025,
-  FLICK_E0 = 1.0, FLICK_E1 = 4.0,
   SIZE_NORM_MIN = 0.7, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
-  FAR_SLOW = 0.25, FAR_D0 = 80.0, FAR_D1 = 300.0,
-  PERSONA_MIN = 0.92, PERSONA_MAX = 1.1,
-  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.28, LOCK_FREE_SLACK_Y = 0.12, SLACK_MIN_PX = 1.0,
+  PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
+  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.25, LOCK_FREE_SLACK_Y = 0.10, SLACK_MIN_PX = 1.0,
   LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
 
-  RT_MIN = 0.10, RT_MAX = 0.18, RT_SLOW_MUL = 1.1, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
-  RT_RETARGET_MIN = 0.4, RT_RETARGET_MAX = 1.0,
-  PRED_K = 0.8, LEAD_MAX = 6.0, SURFACE_MARGIN = 1.5,
+  RT_MIN = 0.06, RT_MAX = 0.12, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
+  RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
+  PRED_K = 0.35, LEAD_MAX = 2.5, SURFACE_MARGIN = 1.5,
   PRED_V0 = 2.5, PRED_V1 = 8.0, PRED_CONSIST_GATE0 = 0.45, PRED_CONSIST_GATE1 = 0.7,
-  PRED_CURVE_GAIN = 0.9, PRED_CURVE_MAX_ANG = 0.5,
+  PRED_CURVE_GAIN = 0.5, PRED_CURVE_MAX_ANG = 0.3,
 
-  AIR_FF_Y = 0.35,
-  CLOSE_VERT_DIST = 55.0, CLOSE_VERT_MAX = 0.8, CLOSE_VERT_AIR_CAP = 0.1,
+  AIR_FF_Y = 0.25,
+  CLOSE_VERT_DIST = 55.0, CLOSE_VERT_MAX = 0.6, CLOSE_VERT_AIR_CAP = 0.08,
 
   SAME_HEIGHT = 3.0, HIGH_ZONE_T = 0.06, MID_ZONE_T = 0.18, LOW_ZONE_T = 0.50,
   VERT_WANDER_CLOSE = 0.05,
 
   THR_K = 0.2, THR_MIN = 3.0, TV_MOVE = 4.0,
   PERC_V0 = 2.0, PERC_V1 = 6.0,
-  LAPSE_RATE = 0.25, LAPSE_MIN = 0.06, LAPSE_MAX = 0.14,
+  LAPSE_RATE = 0.2, LAPSE_MIN = 0.04, LAPSE_MAX = 0.10,
   FF_FADE_BODY = 3.0, FF_PROBE = 0.03,
 
   ZONE_T_MIN = 0.10, ZONE_T_MAX = 0.55, ZONE_T_FIRST_MIN = 0.22, ZONE_NO_HEAD_T = 1.5,
-  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.2,
+  ZONE_FREQ = 0.16, ZONE_TAU = 0.5, AIM_LATERAL_VARY = 0.18,
   AIR_AIM_T_SHIFT = 0.02,
   BODY_CLAMP_PAD = 0.15, BODY_HALF_W = 0.8, BODY_TOP = 1.9, BODY_BOT = 2.6,
 
@@ -182,26 +177,19 @@ local C = {
   PRED_SAMPLE_MAX_JUMP = 14.0, PRED_SAMPLE_MAX_VEL = 90.0, KIN_CACHE_T = 1.2,
 
   ANTI_RECOIL_ENABLE = true,
-  ANTI_GAIN_Y = 1.35,
-  ANTI_GAIN_X = 1.15,
-  ANTI_MAX = 120.0,
-  ANTI_PRED = 0.6,
-  ANTI_DEAD_MIN = 0.15,
-  ANTI_NOISE_K = 1.6,
+  ANTI_GAIN_Y = 1.4, ANTI_GAIN_X = 1.2,
+  ANTI_MAX = 120.0, ANTI_PRED = 0.6,
+  ANTI_DEAD_MIN = 0.15, ANTI_NOISE_K = 1.6,
   ANTI_SPD0 = 500.0, ANTI_SPD1 = 1400.0,
-  ANTI_LEARN_RATE = 0.22,
-  ANTI_PATTERN_N = 40,
-  ANTI_PATTERN_GAIN = 0.85,
-  ANTI_DRIFT_CAP = 90.0,
-  ANTI_DRIFT_DECAY = 0.05,
-  ANTI_RESET_T = 0.35,
+  ANTI_LEARN_RATE = 0.22, ANTI_PATTERN_N = 40, ANTI_PATTERN_GAIN = 0.85,
+  ANTI_DRIFT_CAP = 90.0, ANTI_DRIFT_DECAY = 0.05, ANTI_RESET_T = 0.35,
   FIRE_HOLD_T = 0.5, KICK_TRIGGER = 0.8,
 
   USER_MOVE_VEL_THRESH = 450.0, USER_MOVE_ALONG_RELIEF = 0.9,
-  USER_MOVE_ATTACK_TAU = 0.08, USER_MOVE_RELEASE_TAU = 0.12, USER_MOVE_MIN_GAIN = 0.12,
+  USER_MOVE_ATTACK_TAU = 0.08, USER_MOVE_RELEASE_TAU = 0.12, USER_MOVE_MIN_GAIN = 0.15,
   MOUSE_MAX_MAG = 250, MOUSE_DT_MIN = 0.005, MOUSE_SPEED_CAP = 6000, MOUSE_SMOOTH_TAU = 0.08,
   DOWN_V0 = 40.0, DOWN_V1 = 220.0, DOWN_HOLD_T = 0.35,
-  FOV_SETTLE_T = 0.2, FOV_RATE_THR = 40.0, FOV_OMEGA_MUL = 0.25,
+  FOV_SETTLE_T = 0.2, FOV_RATE_THR = 40.0, FOV_GAIN_MUL = 0.4,
 
   SENS_FALLBACK_RAD = 0.0036, SENS_TAU = 0.20,
   SEP_LAT_ALPHA = 0.08, SEP_DEADBAND_MIN = 1.2, SEP_DEADBAND_REL = 0.35,
@@ -209,48 +197,38 @@ local C = {
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
   HUMAN_FLICK_ENABLE = true,
-  HUMAN_FLICK_ERR = 26.0,
-  HUMAN_FLICK_GAIN = 0.92,
-  HUMAN_FLICK_T_MIN = 0.07,
-  HUMAN_FLICK_T_MAX = 0.16,
-  HUMAN_FLICK_T_PER_PX = 0.0006,
-  HUMAN_FLICK_COOLDOWN = 0.10,
-  HUMAN_FLICK_ARC = 0.10,
+  HUMAN_FLICK_ERR = 30.0,
+  HUMAN_FLICK_GAIN = 0.55,
+  HUMAN_FLICK_T_MIN = 0.05,
+  HUMAN_FLICK_T_MAX = 0.12,
+  HUMAN_FLICK_T_PER_PX = 0.0004,
+  HUMAN_FLICK_COOLDOWN = 0.08,
+  HUMAN_FLICK_ARC = 0.08,
   HUMAN_FLICK_CANCEL_UM = 30.0,
   HUMAN_FLICK_Y_SCALE = 0.85,
-  HUMAN_FLICK_OVERSHOOT_P = 0.30,
-  HUMAN_FLICK_OVERSHOOT = 0.06,
 
   HUMAN_MICRO_ENABLE = true,
-  HUMAN_MICRO_ERR_MIN = 3.0,
-  HUMAN_MICRO_ERR_MAX = 22.0,
-  HUMAN_MICRO_GAIN = 0.55,
-  HUMAN_MICRO_T = 0.06,
-  HUMAN_MICRO_COOLDOWN = 0.10,
-  HUMAN_MICRO_CHANCE = 0.35,
+  HUMAN_MICRO_ERR_MIN = 3.0, HUMAN_MICRO_ERR_MAX = 20.0,
+  HUMAN_MICRO_GAIN = 0.5, HUMAN_MICRO_T = 0.05,
+  HUMAN_MICRO_COOLDOWN = 0.08, HUMAN_MICRO_CHANCE = 0.3,
 
   HUMAN_TREMOR_ENABLE = true,
-  HUMAN_TREMOR_AMP = 0.35,
-  HUMAN_TREMOR_FREQ = 9.0,
-  HUMAN_TREMOR_NEAR_MUL = 0.5,
+  HUMAN_TREMOR_AMP = 0.3, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.5,
   HUMAN_DRIFT_ENABLE = true,
-  HUMAN_DRIFT_AMP = 0.25,
-  HUMAN_DRIFT_FREQ = 0.7,
+  HUMAN_DRIFT_AMP = 0.2, HUMAN_DRIFT_FREQ = 0.7,
 
   HUMAN_CORR_ENABLE = true,
-  HUMAN_CORR_THRESHOLD = 6.0,
-  HUMAN_CORR_GAIN = 1.4,
-  HUMAN_CORR_T = 0.045,
-  HUMAN_CORR_COOLDOWN = 0.06,
+  HUMAN_CORR_THRESHOLD = 6.0, HUMAN_CORR_GAIN = 1.4,
+  HUMAN_CORR_T = 0.04, HUMAN_CORR_COOLDOWN = 0.05,
 
   VBOOST_ENABLE = true,
   VBOOST_ERR_MIN = 8.0, VBOOST_ERR_MAX = 60.0,
-  VBOOST_GAIN = 0.35, VBOOST_DECAY = 0.85,
+  VBOOST_GAIN = 0.3, VBOOST_DECAY = 0.85,
 }
 
 local st = {
   on = true, holding = false, m1 = false, m2 = false, toggleCooldown = false,
-  target = nil, targetChar = nil, lockAge = 0, targetWorldD = 999, evState = "spring",
+  target = nil, targetChar = nil, lockAge = 0, targetWorldD = 999,
   lastValidTime = 0, lastVisTime = 0, steer = 0, steerHold = 0, releaseT = 0, userRelease = false,
 
   hist = {}, kinInit = false, kinX = 0, kinY = 0, kinZ = 0, kinVX = 0, kinVY = 0, kinVZ = 0,
@@ -263,10 +241,10 @@ local st = {
   groundY = nil, groundT = 0,
 
   buf = {}, prefill = false, perceived = nil, lapse = 0,
-  rt = 0.15, rtTarget = 0.15, rtTimer = 0,
-  zetaTrack = 0.85, zetaFlick = 0.68, omegaMul = 1.0, zetaT = 0,
+  rt = 0.10, rtTarget = 0.10, rtTimer = 0,
+  omegaMul = 1.0,
 
-  vx = 0, vy = 0, ax = 0, ay = 0, outX = 0, outY = 0,
+  outX = 0, outY = 0,
   lastErrX = 0, lastErrY = 0, vffX = 0, vffY = 0, zoneN = 0,
   aimWorld = nil, aimVisible = true, hidden = false, hiddenT = 0, wasHidden = false, hideStart = 0,
   lostTimer = 0, lostTravel = 0, hideTravel = 0,
@@ -619,7 +597,7 @@ local function updateAntiRecoil(dt)
     st.patternX[st.patternIdx] = lerp(prevX, cx, C.ANTI_LEARN_RATE)
     st.patternY[st.patternIdx] = lerp(prevY, cy, C.ANTI_LEARN_RATE)
     st.recoilAvgX = expDecay(st.recoilAvgX, cx, 0.10, dt)
-    st.recoilAvgY = expDecay(st.recoilY and st.recoilAvgY or 0, cy, 0.10, dt)
+    st.recoilAvgY = expDecay(st.recoilAvgY, cy, 0.10, dt)
   end
 
   local fade = 1 - smoothstep(C.ANTI_SPD0, C.ANTI_SPD1, st.mouseSpeedSmooth)
@@ -668,8 +646,6 @@ local function updateFov(dt)
   if st.lastFocal and st.lastFocal > 0 then
     local r = focal / st.lastFocal
     if math.abs(r - 1) > 1e-6 then
-      st.vx = num(st.vx) * r; st.vy = num(st.vy) * r
-      st.ax = num(st.ax) * r; st.ay = num(st.ay) * r
       st.outX = num(st.outX) * r; st.outY = num(st.outY) * r
       if st.humanFlick then st.humanFlick.dx = num(st.humanFlick.dx) * r; st.humanFlick.dy = num(st.humanFlick.dy) * r end
       if st.humanMicro then st.humanMicro.dx = num(st.humanMicro.dx) * r; st.humanMicro.dy = num(st.humanMicro.dy) * r end
@@ -952,8 +928,8 @@ local function computeAimWorld(char, dt)
     heightTgt = lerp(C.MID_ZONE_T, C.LOW_ZONE_T, downF)
   end
 
-  local isClose = num(st.targetWorldD) < C.CLOSE_DIST
-  local closeFactor = isClose and (1 - smoothstep(12, C.CLOSE_DIST, st.targetWorldD)) or 0
+  local isClose = num(st.targetWorldD) < 42
+  local closeFactor = isClose and (1 - smoothstep(12, 42, st.targetWorldD)) or 0
 
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
   local normalTgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
@@ -998,6 +974,7 @@ local function dropTarget()
   st.vboostX = 0; st.vboostY = 0
   st.humanFlick = nil; st.humanMicro = nil; st.humanCorr = nil
   st.prevErrSignX = 0; st.prevErrSignY = 0
+  st.outX = 0; st.outY = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1014,8 +991,6 @@ local function acquireTarget(chosen, wasExisting)
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.buf = {}; st.perceived = nil; st.lapse = 0
   st.prefill = wasExisting and true or false
-  st.zetaTrack = rRange(C.ZETA_TRACK_MIN, C.ZETA_TRACK_MAX)
-  st.zetaFlick = rRange(C.ZETA_FLICK_MIN, C.ZETA_FLICK_MAX)
   st.omegaMul = rRange(C.PERSONA_MIN, C.PERSONA_MAX)
   st.arcBias = (rnd() < 0.5 and -1 or 1) * rRange(0.4, 1.0)
   st.kinSeed = nil
@@ -1033,6 +1008,7 @@ local function acquireTarget(chosen, wasExisting)
   st.humanMicro = nil; st.humanMicroCd = 0
   st.humanCorr = nil; st.humanCorrCd = 0
   st.prevErrSignX = 0; st.prevErrSignY = 0
+  st.outX = 0; st.outY = 0
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -1412,7 +1388,7 @@ local function updateRT(dt)
     local base = rRange(C.RT_MIN, C.RT_MAX)
     st.rtTarget = base * lerp(C.RT_SLOW_MUL, C.RT_FAST_MUL, smoothstep(C.RT_V0, C.RT_V1, st.lastTargetVel))
   end
-  st.rt = expDecay(st.rt, st.rtTarget, 0.15, dt)
+  st.rt = expDecay(st.rt, st.rtTarget, 0.12, dt)
 end
 
 local function computeAim(char, dt, cursor)
@@ -1600,11 +1576,7 @@ local function updateHumanFlick(dt, ex, ey, eMag, busy)
 
   local T = clamp(C.HUMAN_FLICK_T_MIN + cm * C.HUMAN_FLICK_T_PER_PX, C.HUMAN_FLICK_T_MIN, C.HUMAN_FLICK_T_MAX)
   T = T * rRange(0.9, 1.1)
-
-  local ov = 0
-  if rnd() < C.HUMAN_FLICK_OVERSHOOT_P then ov = rRange(0.02, C.HUMAN_FLICK_OVERSHOOT) end
-  local gain = C.HUMAN_FLICK_GAIN * (1 + ov)
-
+  local gain = C.HUMAN_FLICK_GAIN
   local dx = cx * gain
   local dy = cy * gain * C.HUMAN_FLICK_Y_SCALE
   local arc = cm * C.HUMAN_FLICK_ARC * num(st.arcBias) * rRange(0.5, 1.0)
@@ -1655,7 +1627,7 @@ local function updateHumanCorr(dt, ex, ey, eMag, dist, busy)
   end
 
   if busy or st.humanCorrCd > 0 then return 0, 0 end
-  if dist > C.CLOSE_DIST then
+  if dist > 42 then
     st.prevErrSignX = 0; st.prevErrSignY = 0
     return 0, 0
   end
@@ -1723,89 +1695,73 @@ local function updateVBoost(dt, ex, ey, eMag)
   return st.vboostX, st.vboostY
 end
 
-local function stepSpring(ex, ey, vffx, vffy, hw, bh, dt, coast, flickActive)
+local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast)
   ex = num(ex); ey = num(ey); vffx = num(vffx); vffy = num(vffy)
   hw = num(hw); bh = num(bh)
   if hw < 1 then hw = 1 end
   if bh < 1 then bh = 1 end
   local dtc = math.min(num(dt), C.DT_MAX)
   local dist = math.max(num(st.targetWorldD), 1)
-  local zoneErr = 0
-  local exs, eys = 0, 0
-  if not coast then
-    local slx = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_X * hw)
-    local sly = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_Y * bh)
-    exs = ex - clamp(ex, -slx, slx)
-    eys = ey - clamp(ey, -sly, sly)
-    zoneErr = vlen(exs, eys)
-    st.zoneN = zoneErr / hw
+
+  if coast then
+    st.outX = expDecay(st.outX, 0, 0.08, dtc)
+    st.outY = expDecay(st.outY, 0, 0.08, dtc)
+    return st.outX, st.outY
   end
+
+  local slx = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_X * hw)
+  local sly = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_Y * bh)
+  local exs = ex - clamp(ex, -slx, slx)
+  local eys = ey - clamp(ey, -sly, sly)
+  local zoneErr = vlen(exs, eys)
+  st.zoneN = zoneErr / hw
 
   st.humanT = num(st.humanT) + num(dt)
   local assist = C.BASE_ASSIST * (1 + ((st.assistT > 0) and C.ASSIST_MOVE_GAIN or 0))
   assist = assist * lerp(1, C.USER_MOVE_MIN_GAIN, st.userMoveInf)
 
-  local omega, zeta
-  if coast then
-    omega = C.OMEGA_COAST
-    zeta = 1.0
-  else
-    local flickK = smoothstep(C.FLICK_E0 * hw, C.FLICK_E1 * hw, zoneErr)
-    omega = lerp(C.OMEGA_TRACK, C.OMEGA_FLICK, flickK)
-    zeta = lerp(num(st.zetaTrack), num(st.zetaFlick), flickK)
-
-    if dist < C.CLOSE_DIST then
-      local cf = 1 - smoothstep(10, C.CLOSE_DIST, dist)
-      zeta = lerp(zeta, lerp(C.ZETA_CLOSE_MIN, C.ZETA_CLOSE_MAX, cf), 0.7)
-      omega = omega * lerp(1.0, C.CLOSE_OMEGA_MUL, cf)
-    end
-
-    if flickActive then
-      omega = omega * 0.35
-      zeta = math.max(zeta, 0.9)
-    end
-
-    local sizeN = lerp(1, C.SIZE_NORM_MIN, smoothstep(C.SIZE_PX0, C.SIZE_PX1, hw))
-    local nearM = lerp(C.OMEGA_NEAR_MUL, 1, smoothstep(6, 40, dist))
-    local cursorNear = 1 - smoothstep(hw * 1.5, hw * 4, zoneErr)
-    local farM = 1 - C.FAR_SLOW * smoothstep(C.FAR_D0, C.FAR_D1, dist) * (1 - cursorNear)
-    omega = omega * sizeN * nearM * farM * assist * num(st.omegaMul) * (1 + 0.06 * fbm1(st.humanT * 0.4, 910, 2))
-    omega = omega * lerp(1, C.FOV_OMEGA_MUL, st.fovG)
-    omega = clamp(omega, 0.5, C.OMEGA_MAX)
-  end
-  local omegaY = omega * C.Y_OMEGA_MUL
-  if (not coast) and eys < 0 then omegaY = omegaY * (1 - 0.7 * num(st.downHold)) end
-
   local pmx, pmy = pendingMouse()
-  local exEff, eyEff = 0, 0
-  if not coast then
-    exEff = exs - (num(pmx) + num(st.antiX)) * num(st.sensX) * C.PRED_COMP
-    eyEff = eys - (num(pmy) + num(st.antiY)) * num(st.sensY) * C.PRED_COMP
+  local exEff = exs - (num(pmx) + num(st.antiX)) * num(st.sensX) * C.PRED_COMP
+  local eyEff = eys - (num(pmy) + num(st.antiY)) * num(st.sensY) * C.PRED_COMP
+
+  local errF = smoothstep(0, C.TRACK_GAIN_ERR, zoneErr)
+  local gain = lerp(C.TRACK_GAIN_NEAR, C.TRACK_GAIN_FAR, errF)
+
+  local sizeN = lerp(1, C.SIZE_NORM_MIN, smoothstep(C.SIZE_PX0, C.SIZE_PX1, hw))
+  gain = gain * sizeN * assist * num(st.omegaMul)
+  gain = gain * lerp(1, C.FOV_GAIN_MUL, st.fovG)
+  gain = gain * (1 + 0.05 * fbm1(st.humanT * 0.4, 910, 2))
+
+  local alpha = 1 - math.exp(-gain * dtc)
+  alpha = clamp(alpha, 0, 0.92)
+
+  local ffG = assist > 0.05 and 1 or 0
+  local stepX = exEff * alpha + vffx * ffG * dtc
+  local stepY = eyEff * alpha + vffy * ffG * dtc
+
+  if eys < 0 then stepY = stepY * (1 - 0.5 * num(st.downHold)) end
+
+  local sm = vlen(stepX, stepY)
+  if sm > C.TRACK_MAX_STEP then
+    local s = C.TRACK_MAX_STEP / sm
+    stepX = stepX * s; stepY = stepY * s
   end
-  local ffG = coast and 0 or (assist > 0.05 and 1 or 0)
-  local vTx, vTy = vffx * ffG, vffy * ffG
 
-  local axd = omega * omega * exEff - 2 * zeta * omega * (num(st.vx) - vTx)
-  local ayd = omegaY * omegaY * eyEff - 2 * zeta * omegaY * (num(st.vy) - vTy)
-  local ka = 1 - math.exp(-dtc / C.ACC_TAU)
-  st.ax = clamp(num(st.ax) + (axd - num(st.ax)) * ka, -C.ACC_MAX, C.ACC_MAX)
-  st.ay = clamp(num(st.ay) + (ayd - num(st.ay)) * ka, -C.ACC_MAX, C.ACC_MAX)
-  st.vx = clamp(num(st.vx) + num(st.ax) * dtc, -C.VMAX, C.VMAX)
-  st.vy = clamp(num(st.vy) + num(st.ay) * dtc, -C.VMAX, C.VMAX)
+  if zoneErr < C.TRACK_DEADZONE then
+    stepX = 0; stepY = 0
+  end
 
-  local fx, fy = num(st.vx) * num(dt), num(st.vy) * num(dt)
-  local oa = 1 - math.exp(-dtc / C.OUT_TAU)
-  st.outX = num(st.outX) + (fx - num(st.outX)) * oa
-  st.outY = num(st.outY) + (fy - num(st.outY)) * oa
-  if not coast then st.lastErrX, st.lastErrY = ex, ey end
+  local oa = 1 - math.exp(-dtc / C.TRACK_OUT_TAU)
+  st.outX = num(st.outX) + (stepX - num(st.outX)) * oa
+  st.outY = num(st.outY) + (stepY - num(st.outY)) * oa
+
+  st.lastErrX, st.lastErrY = ex, ey
   st.vffX, st.vffY = vffx, vffy
   return st.outX, st.outY
 end
 
 local function releaseAll()
   st.antiX, st.antiY = 0, 0
-  st.vx = num(st.vx) * 0.6; st.vy = num(st.vy) * 0.6
-  st.ax, st.ay = 0, 0
   st.outX, st.outY = 0, 0
   st.userMoveInf = 0; st.assistT = 0
   st.hist = {}; st.kinInit = false; st.buf = {}; st.perceived = nil
@@ -1894,10 +1850,10 @@ local function step(dt)
   local fx, fy = 0, 0
   if not st.target or not st.targetChar or not st.targetChar.Parent then
     st.lostTimer = num(st.lostTimer) + num(dt)
-    fx, fy = stepSpring(0, 0, 0, 0, 10, 10, dt, true, false)
+    fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true)
     st.lostTravel = num(st.lostTravel) + vlen(fx, fy)
     if st.lostTravel > C.LOST_MAX_TRAVEL or st.lostTimer > C.LOST_TRAIL_END then
-      st.vx, st.vy, st.ax, st.ay = 0, 0, 0, 0; fx, fy = 0, 0
+      st.outX, st.outY = 0, 0; fx, fy = 0, 0
     end
     sendMouseRelative(fx, fy)
     return
@@ -1905,7 +1861,7 @@ local function step(dt)
 
   local targetRoot = st.targetChar:FindFirstChild("HumanoidRootPart")
   if not targetRoot then
-    fx, fy = stepSpring(0, 0, 0, 0, 10, 10, dt, true, false)
+    fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true)
     sendMouseRelative(fx, fy)
     return
   end
@@ -1936,21 +1892,20 @@ local function step(dt)
     local vboostX, vboostY = updateVBoost(dt, ex, ey, eMag)
     local tremX, tremY = humanTremor(dt, eMag, hw)
 
-    local flickActive = st.humanFlick ~= nil
-    fx, fy = stepSpring(ex, ey, vffx, vffy, hw, bh, dt, false, flickActive)
+    fx, fy = stepTrack(ex, ey, vffx, vffy, hw, bh, dt, false)
 
     local impG = (1 - st.userMoveInf)
     fx = num(fx) + flickX + (microX + corrX) * impG + vboostX + tremX
     fy = num(fy) + flickY + (microY + corrY) * impG + vboostY + tremY
 
   elseif status == "wait" then
-    fx, fy = stepSpring(0, 0, 0, 0, 10, 10, dt, true, false)
+    fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true)
   else
     st.hidden = true
     if not st.wasHidden then st.wasHidden = true; st.hideStart = clock(); st.hideTravel = 0 end
-    fx, fy = stepSpring(0, 0, 0, 0, 10, 10, dt, true, false)
+    fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true)
     st.hideTravel = num(st.hideTravel) + vlen(fx, fy)
-    if st.hideTravel > C.LOST_MAX_TRAVEL then st.vx, st.vy, st.ax, st.ay = 0, 0, 0, 0; fx, fy = 0, 0 end
+    if st.hideTravel > C.LOST_MAX_TRAVEL then st.outX, st.outY = 0, 0; fx, fy = 0, 0 end
     if (clock() - st.hideStart) > C.HIDE_KEEP_TIME then dropTarget() end
   end
   sendMouseRelative(fx, fy)
