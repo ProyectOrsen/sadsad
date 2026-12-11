@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "26.0.0" }
+local MY = { dead = false, conns = {}, version = "28.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -132,18 +132,18 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  TRACK_GAIN_SLOW = 16.0,
-  TRACK_GAIN_FAST = 32.0,
-  TRACK_ERR_BOOST = 1.5,
+  TRACK_GAIN_SLOW = 14.0,
+  TRACK_GAIN_FAST = 26.0,
+  TRACK_ERR_BOOST = 1.4,
   TRACK_GAIN_ERR = 50.0,
-  TRACK_ALPHA_MAX_FAR = 0.70,
-  TRACK_ALPHA_MAX_NEAR = 0.58,
+  TRACK_ALPHA_MAX_FAR = 0.62,
+  TRACK_ALPHA_MAX_NEAR = 0.50,
   TRACK_ALPHA_RAMP = 0.03,
   TRACK_ALPHA_RAMP_DOWN = 0.06,
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
   TRACK_CLOSE_GAIN_MUL = 0.85,
-  TRACK_MAX_STEP = 650.0,
+  TRACK_MAX_STEP = 700.0,
   TRACK_DEADZONE = 0.3,
   TRACK_FOV_REF = 70.0,
   TRACK_FOV_MIN = 0.6,
@@ -157,11 +157,11 @@ local C = {
   DT_MAX = 0.025,
 
   LAG_ENABLE = true,
-  LAG_RATE = 8.0,
-  LAG_GAIN = 1.0,
-  LAG_MAX = 60.0,
-  LAG_LEAK = 0.6,
-  LAG_RESET_ZONE = 1.0,
+  LAG_RATE = 14.0,
+  LAG_GAIN = 1.6,
+  LAG_MAX = 110.0,
+  LAG_LEAK = 0.45,
+  LAG_RESET_ZONE = 1.2,
 
   ACQ_ENABLE = true,
   ACQ_GAIN = 0.94,
@@ -206,20 +206,22 @@ local C = {
   RT_MIN = 0.04, RT_MAX = 0.09, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
 
-  PRED_K = 1.0, LEAD_MAX = 7.0, SURFACE_MARGIN = 1.5,
-  PRED_DELAY_COMP = 0.10,
-  PRED_V0 = 2.0, PRED_V1 = 7.0, PRED_CONSIST_GATE0 = 0.35, PRED_CONSIST_GATE1 = 0.6,
-  PRED_CURVE_GAIN = 0.7, PRED_CURVE_MAX_ANG = 0.4,
-  PRED_DIST_NEAR = 22.0, PRED_DIST_MID = 60.0, PRED_DIST_FAR = 160.0,
-  PRED_NEAR_MUL = 0.4, PRED_MID_MUL = 1.6, PRED_FAR_MUL = 1.1,
+  PRED_K = 0.9, LEAD_MAX = 6.0, SURFACE_MARGIN = 1.5,
+  PRED_DELAY_COMP = 0.06,
+  PRED_SPD0 = 5.0, PRED_SPD1 = 14.0,
+  PRED_D0 = 25.0, PRED_D1 = 80.0,
+  PRED_CONSIST_GATE0 = 0.4, PRED_CONSIST_GATE1 = 0.65,
+  PRED_CURVE_GAIN = 0.6, PRED_CURVE_MAX_ANG = 0.35,
   LEAD_SMOOTH_TAU = 0.08,
+  LEAD_SMOOTH_TAU_FAST = 0.03,
+  LEAD_ADAPT_THRESH = 1.5,
 
   LAND_ENABLE = true,
   LAND_ANTIC_T = 0.45,
   LAND_BLEND_MAX = 0.6,
   LAND_VY_MIN = -2.0,
 
-  FF_GAIN = 2.2,
+  FF_GAIN = 1.8,
   FF_SMOOTH_TAU = 0.03,
   FF_FADE_MIN = 0.7,
   FF_PROBE = 0.03,
@@ -1522,14 +1524,6 @@ local function timeToLand(vy, heightAboveGround, g)
   return (vy + math.sqrt(disc)) / g
 end
 
-local function predDistMul(dist)
-  local nearF = smoothstep(C.PRED_DIST_NEAR, C.PRED_DIST_MID, dist)
-  local farF = smoothstep(C.PRED_DIST_MID, C.PRED_DIST_FAR, dist)
-  local m = lerp(C.PRED_NEAR_MUL, C.PRED_MID_MUL, nearF)
-  m = lerp(m, C.PRED_FAR_MUL, farF)
-  return m
-end
-
 local function computeAim(char, dt, cursor)
   local root = char:FindFirstChild("HumanoidRootPart")
   if not root then return "hidden" end
@@ -1584,7 +1578,8 @@ local function computeAim(char, dt, cursor)
   local D, vD = sampleAim(now - num(st.rt))
   if not D or not vD then return "wait" end
 
-  local pxs = camera.ViewportSize.Y / (2 * math.max(num(st.targetWorldD), 1) * math.tan(math.rad(camera.FieldOfView) * 0.5))
+  local dist = num(st.targetWorldD)
+  local pxs = camera.ViewportSize.Y / (2 * math.max(dist, 1) * math.tan(math.rad(camera.FieldOfView) * 0.5))
   local hw = clamp(C.BODY_HALF_W * pxs, 3, 90)
   local feetY, headY = bodyExtents(char)
   local tpS = camera:WorldToViewportPoint(Vector3.new(root.Position.X, headY, root.Position.Z))
@@ -1594,9 +1589,13 @@ local function computeAim(char, dt, cursor)
 
   local lvx, lvz = lateralizeVel(vD.X, vD.Z)
   local sp = math.sqrt(lvx * lvx + lvz * lvz)
-  local gate = smoothstep(C.PRED_V0, C.PRED_V1, sp) * smoothstep(C.PRED_CONSIST_GATE0, C.PRED_CONSIST_GATE1, st.predictability)
-  local dMul = predDistMul(num(st.targetWorldD))
-  local leadT = (num(st.rt) + C.PRED_DELAY_COMP) * C.PRED_K * gate * dMul
+
+  local speedGate = smoothstep(C.PRED_SPD0, C.PRED_SPD1, sp)
+  local distGate = smoothstep(C.PRED_D0, C.PRED_D1, dist)
+  local consistGate = smoothstep(C.PRED_CONSIST_GATE0, C.PRED_CONSIST_GATE1, st.predictability)
+  local leadScale = speedGate * distGate * consistGate * num(st.predConf)
+
+  local leadT = (num(st.rt) * C.PRED_K + C.PRED_DELAY_COMP * leadScale) * leadScale
   local lx, lz = lvx * leadT, lvz * leadT
   local ang = clamp(num(st.omega) * leadT * 0.5 * C.PRED_CURVE_GAIN, -C.PRED_CURVE_MAX_ANG, C.PRED_CURVE_MAX_ANG)
   if math.abs(ang) > 0.001 then lx, lz = rotate2D(lx, lz, ang) end
@@ -1616,17 +1615,20 @@ local function computeAim(char, dt, cursor)
   if st.targetAirborne then
     local vy = num(vD.Y)
     local rawLy = ballisticLeadY(vy, num(D.Y), st.groundY, math.max(leadT, 0.06))
-    if num(st.targetWorldD) < C.CLOSE_VERT_DIST then
-      local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
+    if dist < C.CLOSE_VERT_DIST then
+      local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, dist)
       local maxLy = lerp(C.CLOSE_VERT_AIR_CAP, C.CLOSE_VERT_MAX, 1 - cvf)
       rawLy = clamp(rawLy, -maxLy, maxLy)
     end
     ly = rawLy
   end
 
-  st.leadX = expDecay(st.leadX, lx, C.LEAD_SMOOTH_TAU, dt)
-  st.leadY = expDecay(st.leadY, ly, C.LEAD_SMOOTH_TAU, dt)
-  st.leadZ = expDecay(st.leadZ, lz, C.LEAD_SMOOTH_TAU, dt)
+  local newLX, newLZ = lx, lz
+  local dLead = vlen(newLX - num(st.leadX), newLZ - num(st.leadZ))
+  local leadTau = (dLead > C.LEAD_ADAPT_THRESH) and C.LEAD_SMOOTH_TAU_FAST or C.LEAD_SMOOTH_TAU
+  st.leadX = expDecay(st.leadX, newLX, leadTau, dt)
+  st.leadY = expDecay(st.leadY, ly, leadTau, dt)
+  st.leadZ = expDecay(st.leadZ, newLZ, leadTau, dt)
 
   local P = D + Vector3.new(num(st.leadX), num(st.leadY), num(st.leadZ))
   if (not st.targetAirborne) and st.groundY then
@@ -1672,8 +1674,8 @@ local function computeAim(char, dt, cursor)
     local vy = num(vD.Y)
     local tProbe = 0.05
     fvy = (vy - g * tProbe) * C.AIR_FF_Y
-    if num(st.targetWorldD) < C.CLOSE_VERT_DIST then
-      local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, st.targetWorldD)
+    if dist < C.CLOSE_VERT_DIST then
+      local cvf = 1 - smoothstep(10, C.CLOSE_VERT_DIST, dist)
       fvy = fvy * (1 - cvf * 0.7)
     end
   end
@@ -1681,7 +1683,7 @@ local function computeAim(char, dt, cursor)
   if p1.Z > 0 then
     local fade = math.max(C.FF_FADE_MIN, 1 - smoothstep(C.FOV * 1.5, C.FOV * 3.0, vlen(ex, ey)))
     local perceive = math.max(smoothstep(C.PERC_V0, C.PERC_V1, sp), st.targetAirborne and 1 or 0)
-    local ffs = C.FF_GAIN * (0.88 + 0.12 * num(st.predConf)) * fade * perceive * dMul
+    local ffs = C.FF_GAIN * (0.88 + 0.12 * num(st.predConf)) * fade * perceive * lerp(0.6, 1.0, distGate)
     vffx = (p1.X - p0.X) / C.FF_PROBE * ffs
     vffy = (p1.Y - p0.Y) / C.FF_PROBE * ffs
   end
