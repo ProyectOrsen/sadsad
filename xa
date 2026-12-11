@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "20.0.0" }
+local MY = { dead = false, conns = {}, version = "21.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -132,31 +132,31 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  TRACK_GAIN_SLOW = 12.0,
-  TRACK_GAIN_FAST = 30.0,
-  TRACK_ERR_BOOST = 1.5,
+  TRACK_GAIN_SLOW = 24.0,
+  TRACK_GAIN_FAST = 50.0,
+  TRACK_ERR_BOOST = 1.8,
   TRACK_GAIN_ERR = 55.0,
-  TRACK_ALPHA_MAX_FAR = 0.80,
-  TRACK_ALPHA_MAX_NEAR = 0.30,
-  TRACK_ALPHA_RAMP = 0.06,
-  TRACK_ALPHA_RAMP_DOWN = 0.04,
+  TRACK_ALPHA_MAX_FAR = 0.88,
+  TRACK_ALPHA_MAX_NEAR = 0.60,
+  TRACK_ALPHA_RAMP = 0.045,
+  TRACK_ALPHA_RAMP_DOWN = 0.035,
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
-  TRACK_CLOSE_GAIN_MUL = 0.35,
-  TRACK_MAX_STEP = 420.0,
-  TRACK_DEADZONE = 0.4,
+  TRACK_CLOSE_GAIN_MUL = 0.75,
+  TRACK_MAX_STEP = 460.0,
+  TRACK_DEADZONE = 0.35,
   TRACK_FOV_REF = 70.0,
   TRACK_FOV_MIN = 0.55,
   TRACK_FOV_MAX = 1.25,
   TRACK_TV0 = 2.0,
-  TRACK_TV1 = 18.0,
-  BODY_FREE_MUL = 0.30,
+  TRACK_TV1 = 16.0,
+  BODY_FREE_MUL = 0.35,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
 
   SIZE_NORM_MIN = 0.8, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
-  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.10, LOCK_FREE_SLACK_Y = 0.08, SLACK_MIN_PX = 0.5,
+  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.09, LOCK_FREE_SLACK_Y = 0.07, SLACK_MIN_PX = 0.45,
   LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
 
   RT_MIN = 0.05, RT_MAX = 0.10, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
@@ -167,10 +167,10 @@ local C = {
   PRED_CURVE_GAIN = 0.7, PRED_CURVE_MAX_ANG = 0.4,
   PRED_DIST_NEAR = 22.0, PRED_DIST_MID = 60.0, PRED_DIST_FAR = 160.0,
   PRED_NEAR_MUL = 0.3, PRED_MID_MUL = 1.5, PRED_FAR_MUL = 1.0,
-  LEAD_SMOOTH_TAU = 0.10,
+  LEAD_SMOOTH_TAU = 0.09,
 
-  FF_GAIN = 1.4,
-  FF_FADE_MIN = 0.55,
+  FF_GAIN = 1.6,
+  FF_FADE_MIN = 0.6,
   FF_PROBE = 0.03,
   FF_FADE_BODY = 3.0,
 
@@ -194,7 +194,7 @@ local C = {
   VERY_CLOSE_WEIGHT = 0.7,
   VERY_CLOSE_ZONE_MIN = 0.24,
 
-  PERCEIVE_TAU = 0.05,
+  PERCEIVE_TAU = 0.04,
   THR_K = 0.2, THR_MIN = 3.0, TV_MOVE = 4.0,
   PERC_V0 = 1.5, PERC_V1 = 5.0,
   LAPSE_RATE = 0.1, LAPSE_MIN = 0.03, LAPSE_MAX = 0.07,
@@ -233,24 +233,24 @@ local C = {
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
   HUMAN_FLICK_ENABLE = true,
-  HUMAN_FLICK_ERR = 45.0,
-  HUMAN_FLICK_GAIN = 0.5,
+  HUMAN_FLICK_ERR = 40.0,
+  HUMAN_FLICK_GAIN = 0.55,
   HUMAN_FLICK_T_MIN = 0.05,
   HUMAN_FLICK_T_MAX = 0.12,
   HUMAN_FLICK_T_PER_PX = 0.0004,
-  HUMAN_FLICK_COOLDOWN = 0.14,
+  HUMAN_FLICK_COOLDOWN = 0.12,
   HUMAN_FLICK_ARC = 0.05,
   HUMAN_FLICK_CANCEL_UM = 30.0,
   HUMAN_FLICK_Y_SCALE = 0.5,
 
   HUMAN_TREMOR_ENABLE = true,
-  HUMAN_TREMOR_AMP = 0.10, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.3,
+  HUMAN_TREMOR_AMP = 0.12, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.3,
   HUMAN_DRIFT_ENABLE = true,
-  HUMAN_DRIFT_AMP = 0.06, HUMAN_DRIFT_FREQ = 0.7,
+  HUMAN_DRIFT_AMP = 0.08, HUMAN_DRIFT_FREQ = 0.7,
 
   VBOOST_ENABLE = true,
-  VBOOST_ERR_MIN = 10.0, VBOOST_ERR_MAX = 60.0,
-  VBOOST_GAIN = 0.2, VBOOST_DECAY = 0.85,
+  VBOOST_ERR_MIN = 8.0, VBOOST_ERR_MAX = 60.0,
+  VBOOST_GAIN = 0.25, VBOOST_DECAY = 0.85,
 }
 
 local st = {
@@ -1558,8 +1558,7 @@ local function computeAim(char, dt, cursor)
   if not st.perceived then
     st.perceived = P
   else
-    local tau = C.PERCEIVE_TAU
-    st.perceived = st.perceived:Lerp(P, 1 - math.exp(-num(dt) / tau))
+    st.perceived = st.perceived:Lerp(P, 1 - math.exp(-num(dt) / C.PERCEIVE_TAU))
   end
 
   local p0 = camera:WorldToViewportPoint(st.perceived)
