@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "24.0.0" }
+local MY = { dead = false, conns = {}, version = "25.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -139,7 +139,7 @@ local C = {
   TRACK_ALPHA_MAX_FAR = 0.65,
   TRACK_ALPHA_MAX_NEAR = 0.55,
   TRACK_ALPHA_RAMP = 0.03,
-  TRACK_ALPHA_RAMP_DOWN = 0.04,
+  TRACK_ALPHA_RAMP_DOWN = 0.06,
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
   TRACK_CLOSE_GAIN_MUL = 0.85,
@@ -150,41 +150,47 @@ local C = {
   TRACK_FOV_MAX = 2.2,
   TRACK_TV0 = 2.0,
   TRACK_TV1 = 16.0,
-  TRACK_NOISE_AMP = 0.10,
+  TRACK_NOISE_AMP = 0.08,
+  TRACK_IMPULSE_MUL = 0.6,
   BODY_FREE_MUL = 0.5,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
 
   ACQ_ENABLE = true,
-  ACQ_GAIN = 0.92,
-  ACQ_OVERSHOOT = 0.04,
+  ACQ_GAIN = 0.94,
+  ACQ_OV_MIN = 0.010,
+  ACQ_OV_MAX = 0.035,
+  ACQ_OV_D0 = 20.0,
+  ACQ_OV_D1 = 150.0,
   ACQ_T_MIN = 0.12,
   ACQ_T_MAX = 0.24,
   ACQ_T_PER_PX = 0.0006,
-  ACQ_Y_SCALE = 0.8,
-  ACQ_ARC = 0.05,
+  ACQ_Y_SCALE = 0.85,
+  ACQ_ARC = 0.012,
 
   CATCH_ENABLE = true,
   CATCH_ERR_MIN = 20.0,
   CATCH_NO_FIRE = 14.0,
   CATCH_ERR_MAX = 220.0,
-  CATCH_GAIN = 0.8,
+  CATCH_GAIN = 0.85,
+  CATCH_OV_MIN = 0.008,
+  CATCH_OV_MAX = 0.03,
   CATCH_T_MIN = 0.08,
   CATCH_T_MAX = 0.16,
   CATCH_T_PER_PX = 0.0005,
   CATCH_COOLDOWN = 0.14,
   CATCH_CANCEL_UM = 32.0,
-  CATCH_Y_SCALE = 0.75,
+  CATCH_Y_SCALE = 0.8,
   CATCH_GROW_RATE = 0.15,
   CATCH_VEL_MIN = 7.0,
-  CATCH_ARC = 0.04,
+  CATCH_ARC = 0.008,
 
   AIRFLICK_ENABLE = true,
   AIRFLICK_VY_MIN = 8.0,
-  AIRFLICK_GAIN = 0.7,
+  AIRFLICK_GAIN = 0.75,
   AIRFLICK_T = 0.12,
   AIRFLICK_COOLDOWN = 0.2,
-  AIRFLICK_ARC = 0.06,
+  AIRFLICK_ARC = 0.015,
 
   SIZE_NORM_MIN = 0.8, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
@@ -195,12 +201,12 @@ local C = {
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
 
   PRED_K = 1.0, LEAD_MAX = 7.0, SURFACE_MARGIN = 1.5,
-  PRED_DELAY_COMP = 0.10,
+  PRED_DELAY_COMP = 0.07,
   PRED_V0 = 2.0, PRED_V1 = 7.0, PRED_CONSIST_GATE0 = 0.35, PRED_CONSIST_GATE1 = 0.6,
   PRED_CURVE_GAIN = 0.7, PRED_CURVE_MAX_ANG = 0.4,
   PRED_DIST_NEAR = 22.0, PRED_DIST_MID = 60.0, PRED_DIST_FAR = 160.0,
   PRED_NEAR_MUL = 0.4, PRED_MID_MUL = 1.6, PRED_FAR_MUL = 1.1,
-  LEAD_SMOOTH_TAU = 0.05,
+  LEAD_SMOOTH_TAU = 0.08,
 
   LAND_ENABLE = true,
   LAND_ANTIC_T = 0.45,
@@ -278,14 +284,14 @@ local C = {
   HUMAN_FLICK_T_MAX = 0.14,
   HUMAN_FLICK_T_PER_PX = 0.0004,
   HUMAN_FLICK_COOLDOWN = 0.14,
-  HUMAN_FLICK_ARC = 0.05,
+  HUMAN_FLICK_ARC = 0.015,
   HUMAN_FLICK_CANCEL_UM = 30.0,
-  HUMAN_FLICK_Y_SCALE = 0.55,
+  HUMAN_FLICK_Y_SCALE = 0.6,
 
   HUMAN_TREMOR_ENABLE = true,
-  HUMAN_TREMOR_AMP = 0.10, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.25,
+  HUMAN_TREMOR_AMP = 0.09, HUMAN_TREMOR_FREQ = 9.0, HUMAN_TREMOR_NEAR_MUL = 0.25,
   HUMAN_DRIFT_ENABLE = true,
-  HUMAN_DRIFT_AMP = 0.07, HUMAN_DRIFT_FREQ = 0.7,
+  HUMAN_DRIFT_AMP = 0.06, HUMAN_DRIFT_FREQ = 0.7,
 
   VBOOST_ENABLE = true,
   VBOOST_ERR_MIN = 8.0, VBOOST_ERR_MAX = 60.0,
@@ -1696,6 +1702,10 @@ local function stepImpulse(im, dt)
   return ix, iy
 end
 
+local function overshootFor(dist, ovMin, ovMax, d0, d1)
+  return lerp(ovMin, ovMax, smoothstep(d0, d1, dist)) * rRange(0.7, 1.3)
+end
+
 local function updateAcquire(dt, ex, ey, eMag)
   if not C.ACQ_ENABLE then st.needAcq = false return 0, 0 end
   if st.acqImp then
@@ -1716,7 +1726,7 @@ local function updateAcquire(dt, ex, ey, eMag)
   local dist = num(st.targetWorldD)
   local T = clamp(C.ACQ_T_MIN + cm * C.ACQ_T_PER_PX, C.ACQ_T_MIN, C.ACQ_T_MAX)
   T = T * lerp(0.85, 1.15, smoothstep(20, 120, dist)) * rRange(0.92, 1.08)
-  local ov = rRange(0.01, C.ACQ_OVERSHOOT)
+  local ov = overshootFor(dist, C.ACQ_OV_MIN, C.ACQ_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
   local gain = C.ACQ_GAIN * (1 + ov)
   local dx = cx * gain
   local dy = cy * gain * C.ACQ_Y_SCALE
@@ -1740,7 +1750,6 @@ local function updateCatchFlick(dt, ex, ey, eMag, busy)
 
   if busy or st.catchCd > 0 then return 0, 0 end
   if eMag < C.CATCH_ERR_MIN or eMag > C.CATCH_ERR_MAX then return 0, 0 end
-  if eMag < C.CATCH_NO_FIRE then return 0, 0 end
 
   local needCatch = (num(st.errGrowing) > C.CATCH_GROW_RATE)
     or (num(st.lastTargetVel) > C.CATCH_VEL_MIN)
@@ -1754,9 +1763,11 @@ local function updateCatchFlick(dt, ex, ey, eMag, busy)
   local cm = vlen(cx, cy)
   if cm < C.CATCH_ERR_MIN then return 0, 0 end
 
+  local dist = num(st.targetWorldD)
   local T = clamp(C.CATCH_T_MIN + cm * C.CATCH_T_PER_PX, C.CATCH_T_MIN, C.CATCH_T_MAX)
   T = T * rRange(0.9, 1.1)
-  local gain = C.CATCH_GAIN * rRange(0.9, 1.1)
+  local ov = overshootFor(dist, C.CATCH_OV_MIN, C.CATCH_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
+  local gain = C.CATCH_GAIN * (1 + ov)
   local dx = cx * gain
   local dy = cy * gain * C.CATCH_Y_SCALE
   local arc = cm * C.CATCH_ARC * num(st.arcBias) * rRange(0.4, 1.0)
@@ -1792,7 +1803,7 @@ local function updateAirFlick(dt, ex, ey, eMag, busy)
 
   local gain = C.AIRFLICK_GAIN
   local dx = cx * gain
-  local dy = cy * gain * 0.8
+  local dy = cy * gain * 0.85
   local arc = cm * C.AIRFLICK_ARC * num(st.arcBias) * rRange(0.6, 1.0)
   st.airImp = newImpulse(dx, dy, C.AIRFLICK_T, C.AIRFLICK_T * 1.1, arc)
   st.airCd = C.AIRFLICK_COOLDOWN
@@ -1821,9 +1832,11 @@ local function updateHumanFlick(dt, ex, ey, eMag, busy)
   local cm = vlen(cx, cy)
   if cm < C.HUMAN_FLICK_ERR then return 0, 0 end
 
+  local dist = num(st.targetWorldD)
   local T = clamp(C.HUMAN_FLICK_T_MIN + cm * C.HUMAN_FLICK_T_PER_PX, C.HUMAN_FLICK_T_MIN, C.HUMAN_FLICK_T_MAX)
   T = T * rRange(0.9, 1.1)
-  local gain = C.HUMAN_FLICK_GAIN
+  local ov = overshootFor(dist, C.ACQ_OV_MIN, C.ACQ_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
+  local gain = C.HUMAN_FLICK_GAIN * (1 + ov)
   local dx = cx * gain
   local dy = cy * gain * C.HUMAN_FLICK_Y_SCALE
   local arc = cm * C.HUMAN_FLICK_ARC * num(st.arcBias) * rRange(0.5, 1.0)
@@ -1923,7 +1936,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local noiseMul = 1 + C.TRACK_NOISE_AMP * fbm1(st.humanT * 0.6, 910, 2)
   gain = gain * sizeN * assist * num(st.omegaMul) * noiseMul
 
-  if impulseActive then gain = gain * 0.35 end
+  if impulseActive then gain = gain * C.TRACK_IMPULSE_MUL end
 
   local alphaMax = lerp(C.TRACK_ALPHA_MAX_NEAR, C.TRACK_ALPHA_MAX_FAR, closeF)
   local alphaT = 1 - math.exp(-gain * dtc)
