@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "28.0.0" }
+local MY = { dead = false, conns = {}, version = "29.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -138,13 +138,14 @@ local C = {
   TRACK_GAIN_ERR = 50.0,
   TRACK_ALPHA_MAX_FAR = 0.62,
   TRACK_ALPHA_MAX_NEAR = 0.50,
-  TRACK_ALPHA_RAMP = 0.03,
+  TRACK_ALPHA_RAMP = 0.025,
   TRACK_ALPHA_RAMP_DOWN = 0.06,
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
   TRACK_CLOSE_GAIN_MUL = 0.85,
   TRACK_MAX_STEP = 700.0,
   TRACK_DEADZONE = 0.3,
+  CALM_DEADZONE_MUL = 3.5,
   TRACK_FOV_REF = 70.0,
   TRACK_FOV_MIN = 0.6,
   TRACK_FOV_MAX = 2.2,
@@ -155,6 +156,12 @@ local C = {
   BODY_FREE_MUL = 0.5,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
+
+  CALM_VEL = 2.0,
+  CALM_ERR_FRAC = 0.8,
+  CALM_RAMP = 0.2,
+  CALM_NOISE_CUT = 0.9,
+  CALM_TREMOR_CUT = 0.95,
 
   LAG_ENABLE = true,
   LAG_RATE = 14.0,
@@ -181,8 +188,8 @@ local C = {
   CATCH_GAIN = 0.85,
   CATCH_OV_MIN = 0.008,
   CATCH_OV_MAX = 0.03,
-  CATCH_T_MIN = 0.08,
-  CATCH_T_MAX = 0.16,
+  CATCH_T_MIN = 0.07,
+  CATCH_T_MAX = 0.14,
   CATCH_T_PER_PX = 0.0005,
   CATCH_COOLDOWN = 0.14,
   CATCH_CANCEL_UM = 32.0,
@@ -193,9 +200,9 @@ local C = {
 
   AIRFLICK_ENABLE = true,
   AIRFLICK_VY_MIN = 8.0,
-  AIRFLICK_GAIN = 0.75,
-  AIRFLICK_T = 0.12,
-  AIRFLICK_COOLDOWN = 0.2,
+  AIRFLICK_GAIN = 0.85,
+  AIRFLICK_T = 0.09,
+  AIRFLICK_COOLDOWN = 0.18,
   AIRFLICK_ARC = 0.015,
 
   SIZE_NORM_MIN = 0.8, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
@@ -205,6 +212,8 @@ local C = {
 
   RT_MIN = 0.04, RT_MAX = 0.09, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
+  RT_CLOSE_MUL = 0.65,
+  RT_CLOSE_D0 = 15.0, RT_CLOSE_D1 = 50.0,
 
   PRED_K = 0.9, LEAD_MAX = 6.0, SURFACE_MARGIN = 1.5,
   PRED_DELAY_COMP = 0.06,
@@ -247,7 +256,7 @@ local C = {
   VERY_CLOSE_WEIGHT = 0.7,
   VERY_CLOSE_ZONE_MIN = 0.24,
 
-  PERCEIVE_TAU = 0.02,
+  PERCEIVE_TAU = 0.015,
   THR_K = 0.2, THR_MIN = 3.0, TV_MOVE = 4.0,
   PERC_V0 = 1.5, PERC_V1 = 5.0,
   LAPSE_RATE = 0.1, LAPSE_MIN = 0.03, LAPSE_MAX = 0.07,
@@ -319,7 +328,7 @@ local st = {
   lastDirX = 0, lastDirZ = 0, lastDirSet = false, dirChangeT = 0,
   tpIgnore = 0, lastTargetPos = nil, tpActive = 0, airTShift = 0, targetAirborne = false,
   groundY = nil, groundT = 0, airVy = 0, airTime = 0, wasAirborne = false,
-  leadX = 0, leadY = 0, leadZ = 0,
+  leadX = 0, leadY = 0, leadZ = 0, calm = 0,
 
   buf = {}, prefill = false, perceived = nil, lapse = 0,
   rt = 0.07, rtTarget = 0.07, rtTimer = 0,
@@ -1008,6 +1017,9 @@ local function computeAimWorld(char, dt)
   local topY = headTopY - 0.1
   local botY = feetY + 0.3
 
+  local calm = num(st.calm)
+  local noiseMul = 1 - C.CALM_NOISE_CUT * calm
+
   local myY = num(camera.CFrame.Position.Y)
   local enemyY = num(root.Position.Y)
   local dY = myY - enemyY
@@ -1025,7 +1037,7 @@ local function computeAimWorld(char, dt)
   local isClose = num(st.targetWorldD) < 42
   local closeFactor = isClose and (1 - smoothstep(12, 42, st.targetWorldD)) or 0
 
-  local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1)
+  local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 2) * 2.2, -1, 1) * noiseMul
   local normalTgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
 
   local tgt = lerp(normalTgt, heightTgt, 0.7 + closeFactor * 0.2)
@@ -1043,12 +1055,12 @@ local function computeAimWorld(char, dt)
   local y = lerp(topY, botY, t)
   if st.groundY then y = math.max(y, num(st.groundY) + C.FLOOR_MIN_OFFSET) end
 
-  local vertWander = fbm1(s.noiseT * 0.3, 500 + s.seed, 2) * 0.05 * (1 - closeFactor * (1 - C.VERT_WANDER_CLOSE))
+  local vertWander = fbm1(s.noiseT * 0.3, 500 + s.seed, 2) * 0.05 * (1 - closeFactor * (1 - C.VERT_WANDER_CLOSE)) * noiseMul
   if dY < C.SAME_HEIGHT then vertWander = vertWander * 0.15 end
   vertWander = vertWander * (1 - vcFactor * 0.8)
   y = y + vertWander
 
-  local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY
+  local lat = fbm1(s.noiseT * 0.5, 410 + s.seed, 2) * C.AIM_LATERAL_VARY * noiseMul
   local p = root.Position + camRightFlat() * lat
   return clampToBody(char, Vector3.new(p.X, y, p.Z))
 end
@@ -1082,6 +1094,7 @@ local function dropTarget()
   st.airTime = 0; st.wasAirborne = false
   st.leadX = 0; st.leadY = 0; st.leadZ = 0
   st.errGrowing = 0
+  st.calm = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1096,6 +1109,7 @@ local function acquireTarget(chosen, wasExisting)
   st.kinVX, st.kinVY, st.kinVZ = 0, 0, 0
   st.targetAirborne = false; st.airTShift = 0; st.airTime = 0; st.wasAirborne = false
   st.leadX = 0; st.leadY = 0; st.leadZ = 0
+  st.calm = 0
   st.hidden = false; st.hiddenT = 0; st.wasHidden = false; st.aimVisible = true
   st.buf = {}; st.perceived = nil; st.lapse = 0
   st.prefill = wasExisting and true or false
@@ -1497,6 +1511,7 @@ local function updateRT(dt)
   if st.rtTimer <= 0 then
     st.rtTimer = rRange(C.RT_RETARGET_MIN, C.RT_RETARGET_MAX)
     local base = rRange(C.RT_MIN, C.RT_MAX)
+    base = base * lerp(C.RT_CLOSE_MUL, 1.0, smoothstep(C.RT_CLOSE_D0, C.RT_CLOSE_D1, num(st.targetWorldD)))
     st.rtTarget = base * lerp(C.RT_SLOW_MUL, C.RT_FAST_MUL, smoothstep(C.RT_V0, C.RT_V1, st.lastTargetVel))
   end
   st.rt = expDecay(st.rt, st.rtTarget, 0.12, dt)
@@ -1666,6 +1681,12 @@ local function computeAim(char, dt, cursor)
   if p0.Z <= 0 then return "hidden" end
   local ex, ey = p0.X - cursor.X, p0.Y - cursor.Y
 
+  local eMag = vlen(ex, ey)
+  local onTarget = (eMag < hw * C.CALM_ERR_FRAC) and 1 or 0
+  local still = (num(st.lastTargetVel) < C.CALM_VEL) and 1 or 0
+  local calmTgt = (onTarget * still)
+  st.calm = expDecay(st.calm, calmTgt, C.CALM_RAMP, dt)
+
   local vffx, vffy = 0, 0
   local fvx, fvz = lateralizeVel(vD.X, vD.Z)
   local fvy = 0
@@ -1681,7 +1702,7 @@ local function computeAim(char, dt, cursor)
   end
   local p1 = camera:WorldToViewportPoint(st.perceived + Vector3.new(fvx, fvy, fvz) * C.FF_PROBE)
   if p1.Z > 0 then
-    local fade = math.max(C.FF_FADE_MIN, 1 - smoothstep(C.FOV * 1.5, C.FOV * 3.0, vlen(ex, ey)))
+    local fade = math.max(C.FF_FADE_MIN, 1 - smoothstep(C.FOV * 1.5, C.FOV * 3.0, eMag))
     local perceive = math.max(smoothstep(C.PERC_V0, C.PERC_V1, sp), st.targetAirborne and 1 or 0)
     local ffs = C.FF_GAIN * (0.88 + 0.12 * num(st.predConf)) * fade * perceive * lerp(0.6, 1.0, distGate)
     vffx = (p1.X - p0.X) / C.FF_PROBE * ffs
@@ -1870,12 +1891,13 @@ local function humanTremor(dt, eMag, hw)
   st.tremorT = num(st.tremorT) + num(dt)
   st.driftT = num(st.driftT) + num(dt)
   local nearMul = lerp(1.0, C.HUMAN_TREMOR_NEAR_MUL, 1 - smoothstep(hw * 0.5, hw * 3, eMag))
-  local amp = C.HUMAN_TREMOR_AMP * nearMul
+  local calmMul = 1 - C.CALM_TREMOR_CUT * num(st.calm)
+  local amp = C.HUMAN_TREMOR_AMP * nearMul * calmMul
   local tx = fbm1(st.tremorT * C.HUMAN_TREMOR_FREQ, 1300, 2) * amp
   local ty = fbm1(st.tremorT * C.HUMAN_TREMOR_FREQ * 1.13, 1310, 2) * amp
   if C.HUMAN_DRIFT_ENABLE then
-    tx = tx + fbm1(st.driftT * C.HUMAN_DRIFT_FREQ, 1320, 2) * C.HUMAN_DRIFT_AMP
-    ty = ty + fbm1(st.driftT * C.HUMAN_DRIFT_FREQ * 0.9, 1330, 2) * C.HUMAN_DRIFT_AMP
+    tx = tx + fbm1(st.driftT * C.HUMAN_DRIFT_FREQ, 1320, 2) * C.HUMAN_DRIFT_AMP * calmMul
+    ty = ty + fbm1(st.driftT * C.HUMAN_DRIFT_FREQ * 0.9, 1330, 2) * C.HUMAN_DRIFT_AMP * calmMul
   end
   return tx, ty
 end
@@ -1916,6 +1938,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   if bh < 1 then bh = 1 end
   local dtc = math.min(num(dt), C.DT_MAX)
   local dist = math.max(num(st.targetWorldD), 1)
+  local calm = num(st.calm)
 
   if coast then
     st.alphaX = expDecay(st.alphaX, 0, 0.06, dtc)
@@ -1948,7 +1971,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
     local leak = math.exp(-dtc / C.LAG_LEAK)
     st.lagX = st.lagX * leak
     st.lagY = st.lagY * leak
-    if zoneErr < C.LAG_RESET_ZONE then
+    if zoneErr < C.LAG_RESET_ZONE or calm > 0.5 then
       st.lagX = expDecay(st.lagX, 0, 0.15, dtc)
       st.lagY = expDecay(st.lagY, 0, 0.15, dtc)
     end
@@ -2001,7 +2024,8 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
     stepX = stepX * s; stepY = stepY * s
   end
 
-  if zoneErr < C.TRACK_DEADZONE then
+  local dz = C.TRACK_DEADZONE * lerp(1, C.CALM_DEADZONE_MUL, calm)
+  if zoneErr < dz then
     stepX = 0; stepY = 0
     st.alphaX = expDecay(st.alphaX, 0, 0.05, dtc)
     st.alphaY = expDecay(st.alphaY, 0, 0.05, dtc)
@@ -2031,6 +2055,7 @@ local function releaseAll()
   st.airTime = 0; st.wasAirborne = false
   st.vffSmX = 0; st.vffSmY = 0
   st.leadX = 0; st.leadY = 0; st.leadZ = 0
+  st.calm = 0
 end
 
 local function beginHold()
