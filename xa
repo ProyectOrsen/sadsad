@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "29.0.0" }
+local MY = { dead = false, conns = {}, version = "30.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -132,13 +132,14 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  TRACK_GAIN_SLOW = 14.0,
-  TRACK_GAIN_FAST = 26.0,
-  TRACK_ERR_BOOST = 1.4,
-  TRACK_GAIN_ERR = 50.0,
-  TRACK_ALPHA_MAX_FAR = 0.62,
-  TRACK_ALPHA_MAX_NEAR = 0.50,
-  TRACK_ALPHA_RAMP = 0.025,
+  TRACK_GAIN_SLOW = 12.0,
+  TRACK_GAIN_FAST = 22.0,
+  TRACK_LARGE_MUL = 0.35,
+  TRACK_ERR_SOFT0 = 30.0,
+  TRACK_ERR_SOFT1 = 120.0,
+  TRACK_ALPHA_MAX_FAR = 0.55,
+  TRACK_ALPHA_MAX_NEAR = 0.45,
+  TRACK_ALPHA_RAMP = 0.03,
   TRACK_ALPHA_RAMP_DOWN = 0.06,
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
@@ -152,7 +153,7 @@ local C = {
   TRACK_TV0 = 2.0,
   TRACK_TV1 = 16.0,
   TRACK_NOISE_AMP = 0.08,
-  TRACK_IMPULSE_MUL = 0.6,
+  TRACK_IMPULSE_MUL = 0.5,
   BODY_FREE_MUL = 0.5,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
@@ -171,38 +172,40 @@ local C = {
   LAG_RESET_ZONE = 1.2,
 
   ACQ_ENABLE = true,
-  ACQ_GAIN = 0.94,
+  ACQ_GAIN = 0.88,
+  ACQ_DELAY_MIN = 0.05,
+  ACQ_DELAY_MAX = 0.12,
   ACQ_OV_MIN = 0.010,
   ACQ_OV_MAX = 0.035,
   ACQ_OV_D0 = 20.0,
   ACQ_OV_D1 = 150.0,
-  ACQ_T_MIN = 0.12,
-  ACQ_T_MAX = 0.24,
-  ACQ_T_PER_PX = 0.0006,
+  ACQ_T_MIN = 0.14,
+  ACQ_T_MAX = 0.28,
+  ACQ_T_PER_PX = 0.0008,
   ACQ_Y_SCALE = 0.85,
   ACQ_ARC = 0.012,
 
   CATCH_ENABLE = true,
-  CATCH_ERR_MIN = 20.0,
+  CATCH_ERR_MIN = 26.0,
   CATCH_ERR_MAX = 220.0,
-  CATCH_GAIN = 0.85,
+  CATCH_GAIN = 0.8,
   CATCH_OV_MIN = 0.008,
   CATCH_OV_MAX = 0.03,
-  CATCH_T_MIN = 0.07,
-  CATCH_T_MAX = 0.14,
+  CATCH_T_MIN = 0.08,
+  CATCH_T_MAX = 0.16,
   CATCH_T_PER_PX = 0.0005,
-  CATCH_COOLDOWN = 0.14,
+  CATCH_COOLDOWN = 0.22,
   CATCH_CANCEL_UM = 32.0,
   CATCH_Y_SCALE = 0.8,
-  CATCH_GROW_RATE = 0.15,
-  CATCH_VEL_MIN = 7.0,
+  CATCH_GROW_RATE = 0.2,
+  CATCH_VEL_MIN = 9.0,
   CATCH_ARC = 0.008,
 
   AIRFLICK_ENABLE = true,
   AIRFLICK_VY_MIN = 8.0,
-  AIRFLICK_GAIN = 0.85,
-  AIRFLICK_T = 0.09,
-  AIRFLICK_COOLDOWN = 0.18,
+  AIRFLICK_GAIN = 0.8,
+  AIRFLICK_T = 0.10,
+  AIRFLICK_COOLDOWN = 0.25,
   AIRFLICK_ARC = 0.015,
 
   SIZE_NORM_MIN = 0.8, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
@@ -295,12 +298,12 @@ local C = {
   SEP_GAME_DEAD_RAD = 0.00035, SEP_GAIN_DECAY = 0.985,
 
   HUMAN_FLICK_ENABLE = true,
-  HUMAN_FLICK_ERR = 50.0,
+  HUMAN_FLICK_ERR = 55.0,
   HUMAN_FLICK_GAIN = 0.6,
-  HUMAN_FLICK_T_MIN = 0.06,
-  HUMAN_FLICK_T_MAX = 0.14,
-  HUMAN_FLICK_T_PER_PX = 0.0004,
-  HUMAN_FLICK_COOLDOWN = 0.14,
+  HUMAN_FLICK_T_MIN = 0.07,
+  HUMAN_FLICK_T_MAX = 0.16,
+  HUMAN_FLICK_T_PER_PX = 0.0005,
+  HUMAN_FLICK_COOLDOWN = 0.2,
   HUMAN_FLICK_ARC = 0.015,
   HUMAN_FLICK_CANCEL_UM = 30.0,
   HUMAN_FLICK_Y_SCALE = 0.6,
@@ -362,7 +365,7 @@ local st = {
 
   humanFlick = nil, humanFlickCd = 0,
   catchImp = nil, catchCd = 0,
-  acqImp = nil, needAcq = false,
+  acqImp = nil, needAcq = false, acqDelay = 0,
   airImp = nil, airCd = 0,
   arcBias = 0.5,
 }
@@ -1086,7 +1089,7 @@ local function dropTarget()
   st.lostTimer = 0; st.lostTravel = 0
   st.vboostX = 0; st.vboostY = 0
   st.humanFlick = nil; st.catchImp = nil; st.acqImp = nil; st.airImp = nil
-  st.needAcq = false
+  st.needAcq = false; st.acqDelay = 0
   st.alphaX = 0; st.alphaY = 0
   st.lagX = 0; st.lagY = 0
   st.outX = 0; st.outY = 0
@@ -1128,7 +1131,7 @@ local function acquireTarget(chosen, wasExisting)
   st.prevErrMag = 0; st.errDecreasing = 0; st.errGrowing = 0
   st.humanFlick = nil; st.humanFlickCd = 0
   st.catchImp = nil; st.catchCd = 0
-  st.acqImp = nil; st.needAcq = true
+  st.acqImp = nil; st.needAcq = true; st.acqDelay = rRange(C.ACQ_DELAY_MIN, C.ACQ_DELAY_MAX)
   st.airImp = nil; st.airCd = 0
   st.alphaX = 0; st.alphaY = 0
   st.lagX = 0; st.lagY = 0
@@ -1756,6 +1759,8 @@ local function updateAcquire(dt, ex, ey, eMag)
     return ix, iy
   end
   if not st.needAcq then return 0, 0 end
+  st.acqDelay = num(st.acqDelay) - num(dt)
+  if st.acqDelay > 0 then return 0, 0 end
   st.needAcq = false
   if eMag < 8 then return 0, 0 end
   local pmx, pmy = pendingMouse()
@@ -1765,7 +1770,7 @@ local function updateAcquire(dt, ex, ey, eMag)
   if cm < 8 then return 0, 0 end
   local dist = num(st.targetWorldD)
   local T = clamp(C.ACQ_T_MIN + cm * C.ACQ_T_PER_PX, C.ACQ_T_MIN, C.ACQ_T_MAX)
-  T = T * lerp(0.85, 1.15, smoothstep(20, 120, dist)) * rRange(0.92, 1.08)
+  T = T * lerp(0.9, 1.2, smoothstep(20, 120, dist)) * rRange(0.92, 1.08)
   local ov = overshootFor(dist, C.ACQ_OV_MIN, C.ACQ_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
   local gain = C.ACQ_GAIN * (1 + ov)
   local dx = cx * gain
@@ -1980,7 +1985,9 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local tv = num(st.lastTargetVel)
   local speedF = smoothstep(C.TRACK_TV0, C.TRACK_TV1, tv)
   local gain = lerp(C.TRACK_GAIN_SLOW, C.TRACK_GAIN_FAST, speedF)
-  gain = gain * lerp(1, C.TRACK_ERR_BOOST, smoothstep(0, C.TRACK_GAIN_ERR, zoneErr))
+
+  local largeF = smoothstep(C.TRACK_ERR_SOFT0, C.TRACK_ERR_SOFT1, zoneErr)
+  gain = gain * lerp(1, C.TRACK_LARGE_MUL, largeF)
 
   local closeF = smoothstep(C.TRACK_CLOSE_D0, C.TRACK_CLOSE_D1, dist)
   gain = gain * lerp(C.TRACK_CLOSE_GAIN_MUL, 1, closeF)
@@ -2050,7 +2057,7 @@ local function releaseAll()
   st.prevErrMag = 0; st.errDecreasing = 0; st.errGrowing = 0
   st.humanFlick = nil; st.humanFlickCd = 0
   st.catchImp = nil; st.catchCd = 0
-  st.acqImp = nil; st.needAcq = false
+  st.acqImp = nil; st.needAcq = false; st.acqDelay = 0
   st.airImp = nil; st.airCd = 0
   st.airTime = 0; st.wasAirborne = false
   st.vffSmX = 0; st.vffSmY = 0
