@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "31.0.0" }
+local MY = { dead = false, conns = {}, version = "32.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -117,7 +117,7 @@ local C = {
   NPC_CACHE = 0.4,
   NPC_PATHS = {
     {"NPCs", "Hostile"}, {"ActiveTasks", "Location"},
-    {"ActiveTasks", "Location", "AliveEnemies"}, {"WaveSurvival", "NPCs"}, {"NPCs", "Custom"},
+    {"ActiveTasks", "Location", "AliveEnemies"}, {"WaveSurvival", "NPCs"}, {"NPCs", "Custom"}, {"ActiveTasks", "Folder"},
   },
 
   CENTER_X = 0, CENTER_Y = 0, MOUSE_SCALE = 1.0, CENTER_REQUIRE_LOCK = true, GATE_GRACE = 0.15,
@@ -132,27 +132,24 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  TRACK_GAIN_SLOW = 12.0,
-  TRACK_GAIN_FAST = 22.0,
-  TRACK_LARGE_MUL = 0.35,
+  TRACK_GAIN_SLOW = 22.0,
+  TRACK_GAIN_FAST = 34.0,
+  TRACK_LARGE_MUL = 0.40,
   TRACK_ERR_SOFT0 = 30.0,
   TRACK_ERR_SOFT1 = 120.0,
-  TRACK_ALPHA_MAX_FAR = 0.55,
-  TRACK_ALPHA_MAX_NEAR = 0.45,
-  TRACK_ALPHA_RAMP = 0.03,
-  TRACK_ALPHA_RAMP_DOWN = 0.06,
+  TRACK_ALPHA_MAX_FAR = 0.80,
+  TRACK_ALPHA_MAX_NEAR = 0.70,
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
-  TRACK_CLOSE_GAIN_MUL = 0.85,
+  TRACK_CLOSE_GAIN_MUL = 1.0,
   TRACK_MAX_STEP = 700.0,
-  TRACK_DEADZONE = 0.3,
-  CALM_DEADZONE_MUL = 3.5,
+  TRACK_DEADZONE = 0.12,
   TRACK_FOV_REF = 70.0,
   TRACK_FOV_MIN = 0.6,
   TRACK_FOV_MAX = 2.2,
   TRACK_TV0 = 2.0,
   TRACK_TV1 = 16.0,
-  TRACK_NOISE_AMP = 0.18,
+  TRACK_NOISE_AMP = 0.15,
   TRACK_NOISE_FREQ = 0.45,
   TRACK_IMPULSE_MUL = 0.5,
   TRACK_CURVE_ENABLE = true,
@@ -160,7 +157,7 @@ local C = {
   TRACK_CURVE_FREQ = 0.5,
   TRACK_CURVE_ERR0 = 8.0,
   TRACK_CURVE_ERR1 = 60.0,
-  BODY_FREE_MUL = 0.5,
+  BODY_FREE_MUL = 0.55,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
 
@@ -173,13 +170,14 @@ local C = {
   CALM_RAMP = 0.2,
   CALM_NOISE_CUT = 0.9,
   CALM_TREMOR_CUT = 0.95,
+  CALM_STOP_ERR = 0.15,
 
   LAG_ENABLE = true,
   LAG_RATE = 14.0,
   LAG_GAIN = 1.6,
   LAG_MAX = 110.0,
   LAG_LEAK = 0.45,
-  LAG_RESET_ZONE = 1.2,
+  LAG_RESET_ZONE = 1.0,
 
   ACQ_ENABLE = true,
   ACQ_GAIN = 0.88,
@@ -347,7 +345,6 @@ local st = {
   rt = 0.07, rtTarget = 0.07, rtTimer = 0,
   omegaMul = 1.0,
 
-  alphaX = 0, alphaY = 0,
   lagX = 0, lagY = 0,
   outX = 0, outY = 0,
   lastErrX = 0, lastErrY = 0, vffX = 0, vffY = 0, vffSmX = 0, vffSmY = 0, zoneN = 0,
@@ -1100,7 +1097,6 @@ local function dropTarget()
   st.vboostX = 0; st.vboostY = 0
   st.humanFlick = nil; st.catchImp = nil; st.acqImp = nil; st.airImp = nil
   st.needAcq = false; st.acqDelay = 0
-  st.alphaX = 0; st.alphaY = 0
   st.lagX = 0; st.lagY = 0
   st.outX = 0; st.outY = 0
   st.vffSmX = 0; st.vffSmY = 0
@@ -1143,7 +1139,6 @@ local function acquireTarget(chosen, wasExisting)
   st.catchImp = nil; st.catchCd = 0
   st.acqImp = nil; st.needAcq = true; st.acqDelay = rRange(C.ACQ_DELAY_MIN, C.ACQ_DELAY_MAX)
   st.airImp = nil; st.airCd = 0
-  st.alphaX = 0; st.alphaY = 0
   st.lagX = 0; st.lagY = 0
   st.outX = 0; st.outY = 0
   st.vffSmX = 0; st.vffSmY = 0
@@ -1962,8 +1957,6 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local calm = num(st.calm)
 
   if coast then
-    st.alphaX = expDecay(st.alphaX, 0, 0.06, dtc)
-    st.alphaY = expDecay(st.alphaY, 0, 0.06, dtc)
     st.lagX = expDecay(st.lagX, 0, 0.1, dtc)
     st.lagY = expDecay(st.lagY, 0, 0.1, dtc)
     st.outX = expDecay(st.outX, 0, 0.08, dtc)
@@ -1993,9 +1986,9 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
     local leak = math.exp(-dtc / C.LAG_LEAK)
     st.lagX = st.lagX * leak
     st.lagY = st.lagY * leak
-    if zoneErr < C.LAG_RESET_ZONE or calm > 0.5 then
-      st.lagX = expDecay(st.lagX, 0, 0.15, dtc)
-      st.lagY = expDecay(st.lagY, 0, 0.15, dtc)
+    if zoneErr < C.LAG_RESET_ZONE then
+      st.lagX = expDecay(st.lagX, 0, 0.2, dtc)
+      st.lagY = expDecay(st.lagY, 0, 0.2, dtc)
     end
   end
 
@@ -2019,13 +2012,8 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   if impulseActive then gain = gain * C.TRACK_IMPULSE_MUL end
 
   local alphaMax = lerp(C.TRACK_ALPHA_MAX_NEAR, C.TRACK_ALPHA_MAX_FAR, closeF)
-  local alphaT = 1 - math.exp(-gain * dtc)
-  alphaT = clamp(alphaT, 0, alphaMax)
-
-  local tauX = (alphaT > num(st.alphaX)) and C.TRACK_ALPHA_RAMP or C.TRACK_ALPHA_RAMP_DOWN
-  local tauY = (alphaT > num(st.alphaY)) and C.TRACK_ALPHA_RAMP or C.TRACK_ALPHA_RAMP_DOWN
-  st.alphaX = expDecay(st.alphaX, alphaT, tauX, dtc)
-  st.alphaY = expDecay(st.alphaY, alphaT, tauY, dtc)
+  local alpha = 1 - math.exp(-gain * dtc)
+  alpha = clamp(alpha, 0, alphaMax)
 
   local inBodyY = math.abs(ey) < bh * C.BODY_FREE_FRAC
   local ayMul = inBodyY and C.BODY_FREE_MUL or 1
@@ -2034,8 +2022,8 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local ffG = assist > 0.05 and 1 or 0
   local lagGX = C.LAG_ENABLE and num(st.lagX) * C.LAG_GAIN * dtc or 0
   local lagGY = C.LAG_ENABLE and num(st.lagY) * C.LAG_GAIN * dtc or 0
-  local stepX = exEff * num(st.alphaX) + vffx * ffG * dtc + lagGX
-  local stepY = eyEff * num(st.alphaY) * ayMul + vffy * ffG * dtc * ayMul + lagGY * ayMul
+  local stepX = exEff * alpha + vffx * ffG * dtc + lagGX
+  local stepY = eyEff * alpha * ayMul + vffy * ffG * dtc * ayMul + lagGY * ayMul
 
   if C.TRACK_CURVE_ENABLE then
     local curveEnv = smoothstep(C.TRACK_CURVE_ERR0, C.TRACK_CURVE_ERR1, zoneErr) * (1 - calm)
@@ -2056,11 +2044,8 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
     stepX = stepX * s; stepY = stepY * s
   end
 
-  local dz = C.TRACK_DEADZONE * lerp(1, C.CALM_DEADZONE_MUL, calm)
-  if zoneErr < dz then
+  if calm > 0.6 and zoneErr < C.CALM_STOP_ERR then
     stepX = 0; stepY = 0
-    st.alphaX = expDecay(st.alphaX, 0, 0.05, dtc)
-    st.alphaY = expDecay(st.alphaY, 0, 0.05, dtc)
   end
 
   st.outX = stepX
@@ -2073,7 +2058,6 @@ end
 
 local function releaseAll()
   st.antiX, st.antiY = 0, 0
-  st.alphaX = 0; st.alphaY = 0
   st.lagX = 0; st.lagY = 0
   st.outX, st.outY = 0, 0
   st.userMoveInf = 0; st.assistT = 0
@@ -2170,7 +2154,7 @@ local function step(dt)
     fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true, false)
     st.lostTravel = num(st.lostTravel) + vlen(fx, fy)
     if st.lostTravel > C.LOST_MAX_TRAVEL or st.lostTimer > C.LOST_TRAIL_END then
-      st.alphaX, st.alphaY = 0, 0; st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0
+      st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0
     end
     sendMouseRelative(fx, fy)
     st.wasAirborne = st.targetAirborne
@@ -2225,7 +2209,7 @@ local function step(dt)
     if not st.wasHidden then st.wasHidden = true; st.hideStart = clock(); st.hideTravel = 0 end
     fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true, false)
     st.hideTravel = num(st.hideTravel) + vlen(fx, fy)
-    if st.hideTravel > C.LOST_MAX_TRAVEL then st.alphaX, st.alphaY = 0, 0; st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0 end
+    if st.hideTravel > C.LOST_MAX_TRAVEL then st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0 end
     if (clock() - st.hideStart) > C.HIDE_KEEP_TIME then dropTarget() end
   end
   sendMouseRelative(fx, fy)
