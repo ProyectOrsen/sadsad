@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "33.0.0" }
+local MY = { dead = false, conns = {}, version = "34.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -55,11 +55,6 @@ local function smoothstep(a, b, x)
   a = num(a); b = num(b); x = num(x)
   local t = clamp((x - a) / (b - a + 1e-9), 0, 1)
   return t * t * (3 - 2 * t)
-end
-local function smootherstep(a, b, x)
-  a = num(a); b = num(b); x = num(x)
-  local t = clamp((x - a) / (b - a + 1e-9), 0, 1)
-  return t * t * t * (t * (t * 6 - 15) + 10)
 end
 local function expDecay(cur, tgt, tau, dt)
   cur = num(cur); tgt = num(tgt); tau = num(tau); dt = num(dt)
@@ -109,11 +104,6 @@ local function minJerkPos(t)
   return 10 * t ^ 3 - 15 * t ^ 4 + 6 * t ^ 5
 end
 
-local function bezierCubic(t, p0, p1, p2, p3)
-  local u = 1 - t
-  return u*u*u*p0 + 3*u*u*t*p1 + 3*u*t*t*p2 + t*t*t*p3
-end
-
 local C = {
   CLICK_L = true, CLICK_R = true, AUTO = false, TOGGLE = Enum.KeyCode.X,
 
@@ -142,28 +132,6 @@ local C = {
   SWITCH_INTENT_BONUS = 60.0, SWITCH_MAX_DIST_RATIO = 1.8, SWITCH_DIST_SLACK = 40.0,
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
-
-  HAND_INERTIA = 0.12,
-  HAND_FATIGUE = 0.08,
-  HAND_ACCEL_MAX = 18000.0,
-  HAND_DECEL_MAX = 22000.0,
-  HAND_VEL_MAX = 1200.0,
-  HAND_DIST_SOFT = 150.0,
-  HAND_DIST_HARD = 400.0,
-  HAND_GAIN_NEAR = 28.0,
-  HAND_GAIN_FAR = 18.0,
-  HAND_CURVE_AMP = 0.08,
-  HAND_CURVE_FREQ = 0.6,
-  HAND_MICRO_AMP = 0.15,
-  HAND_MICRO_FREQ = 12.0,
-
-  FLICK_REALISM = true,
-  FLICK_ACCEL_RATIO = 0.35,
-  FLICK_DECEL_RATIO = 0.65,
-  FLICK_OVERSHOOT_MIN = 0.02,
-  FLICK_OVERSHOOT_MAX = 0.06,
-  FLICK_CORRECTION_TAU = 0.08,
-  FLICK_CORRECTION_GAIN = 0.7,
 
   TRACK_GAIN_SLOW = 22.0,
   TRACK_GAIN_FAST = 34.0,
@@ -378,8 +346,6 @@ local st = {
   rt = 0.07, rtTarget = 0.07, rtTimer = 0,
   omegaMul = 1.0,
 
-  handVelX = 0, handVelY = 0,
-  handFatigue = 0,
   lagX = 0, lagY = 0,
   outX = 0, outY = 0,
   lastErrX = 0, lastErrY = 0, vffX = 0, vffY = 0, vffSmX = 0, vffSmY = 0, zoneN = 0,
@@ -1139,8 +1105,6 @@ local function dropTarget()
   st.leadX = 0; st.leadY = 0; st.leadZ = 0
   st.errGrowing = 0
   st.calm = 0
-  st.handVelX = 0; st.handVelY = 0
-  st.handFatigue = 0
 end
 
 local function acquireTarget(chosen, wasExisting)
@@ -1179,8 +1143,6 @@ local function acquireTarget(chosen, wasExisting)
   st.lagX = 0; st.lagY = 0
   st.outX = 0; st.outY = 0
   st.vffSmX = 0; st.vffSmY = 0
-  st.handVelX = 0; st.handVelY = 0
-  st.handFatigue = 0
 end
 
 local function getCandidates(cursor, fovR, currentChar)
@@ -1996,9 +1958,6 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local calm = num(st.calm)
 
   if coast then
-    st.handVelX = expDecay(st.handVelX, 0, C.HAND_INERTIA, dtc)
-    st.handVelY = expDecay(st.handVelY, 0, C.HAND_INERTIA, dtc)
-    st.handFatigue = expDecay(st.handFatigue, 0, 0.1, dtc)
     st.lagX = expDecay(st.lagX, 0, 0.1, dtc)
     st.lagY = expDecay(st.lagY, 0, 0.1, dtc)
     st.outX = expDecay(st.outX, 0, 0.08, dtc)
@@ -2022,10 +1981,6 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local exEff = exs - (num(pmx) + num(st.antiX)) * num(st.sensX) * C.PRED_COMP
   local eyEff = eys - (num(pmy) + num(st.antiY)) * num(st.sensY) * C.PRED_COMP
 
-  local distFromMouse = vlen(num(st.mouseDeltaX), num(st.mouseDeltaY))
-  local distFactor = 1 - smoothstep(C.HAND_DIST_SOFT, C.HAND_DIST_HARD, distFromMouse)
-  distFactor = clamp(distFactor, 0.3, 1.0)
-
   if C.LAG_ENABLE then
     st.lagX = clamp(num(st.lagX) + exEff * dtc * C.LAG_RATE, -C.LAG_MAX, C.LAG_MAX)
     st.lagY = clamp(num(st.lagY) + eyEff * dtc * C.LAG_RATE, -C.LAG_MAX, C.LAG_MAX)
@@ -2040,16 +1995,16 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
 
   local tv = num(st.lastTargetVel)
   local speedF = smoothstep(C.TRACK_TV0, C.TRACK_TV1, tv)
-  local baseGain = lerp(C.TRACK_GAIN_SLOW, C.TRACK_GAIN_FAST, speedF)
+  local gain = lerp(C.TRACK_GAIN_SLOW, C.TRACK_GAIN_FAST, speedF)
 
   local largeF = smoothstep(C.TRACK_ERR_SOFT0, C.TRACK_ERR_SOFT1, zoneErr)
-  local gain = baseGain * lerp(1, C.TRACK_LARGE_MUL, largeF)
+  gain = gain * lerp(1, C.TRACK_LARGE_MUL, largeF)
 
   local closeF = smoothstep(C.TRACK_CLOSE_D0, C.TRACK_CLOSE_D1, dist)
   gain = gain * lerp(C.TRACK_CLOSE_GAIN_MUL, 1, closeF)
 
   local fovNorm = clamp(C.TRACK_FOV_REF / num(camera.FieldOfView), C.TRACK_FOV_MIN, C.TRACK_FOV_MAX)
-  gain = gain * fovNorm * distFactor
+  gain = gain * fovNorm
 
   local sizeN = lerp(1, C.SIZE_NORM_MIN, smoothstep(C.SIZE_PX0, C.SIZE_PX1, hw))
   local noiseMul = 1 + C.TRACK_NOISE_AMP * fbm1(st.humanT * C.TRACK_NOISE_FREQ, 910, 3)
@@ -2068,43 +2023,16 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local ffG = assist > 0.05 and 1 or 0
   local lagGX = C.LAG_ENABLE and num(st.lagX) * C.LAG_GAIN * dtc or 0
   local lagGY = C.LAG_ENABLE and num(st.lagY) * C.LAG_GAIN * dtc or 0
-  
-  local desiredVelX = exEff * alpha + vffx * ffG * dtc + lagGX
-  local desiredVelY = eyEff * alpha * ayMul + vffy * ffG * dtc * ayMul + lagGY * ayMul
+  local stepX = exEff * alpha + vffx * ffG * dtc + lagGX
+  local stepY = eyEff * alpha * ayMul + vffy * ffG * dtc * ayMul + lagGY * ayMul
 
   if C.TRACK_CURVE_ENABLE then
     local curveEnv = smoothstep(C.TRACK_CURVE_ERR0, C.TRACK_CURVE_ERR1, zoneErr) * (1 - calm)
     local curveAng = fbm1(st.curveT * C.TRACK_CURVE_FREQ, 950, 2) * C.TRACK_CURVE_MAX * curveEnv
     if math.abs(curveAng) > 0.0005 then
-      desiredVelX, desiredVelY = rotate2D(desiredVelX, desiredVelY, curveAng)
+      stepX, stepY = rotate2D(stepX, stepY, curveAng)
     end
   end
-
-  local accelX = (desiredVelX - num(st.handVelX)) / dtc
-  local accelY = (desiredVelY - num(st.handVelY)) / dtc
-  local accelMag = vlen(accelX, accelY)
-  
-  if accelMag > C.HAND_ACCEL_MAX then
-    local s = C.HAND_ACCEL_MAX / accelMag
-    accelX = accelX * s
-    accelY = accelY * s
-  end
-  
-  st.handFatigue = expDecay(st.handFatigue, accelMag / C.HAND_ACCEL_MAX, C.HAND_FATIGUE, dtc)
-  local fatigueMul = 1 - st.handFatigue * 0.3
-  
-  st.handVelX = num(st.handVelX) + accelX * dtc * fatigueMul
-  st.handVelY = num(st.handVelY) + accelY * dtc * fatigueMul
-  
-  local handVelMag = vlen(st.handVelX, st.handVelY)
-  if handVelMag > C.HAND_VEL_MAX then
-    local s = C.HAND_VEL_MAX / handVelMag
-    st.handVelX = num(st.handVelX) * s
-    st.handVelY = num(st.handVelY) * s
-  end
-
-  local stepX = num(st.handVelX) * dtc
-  local stepY = num(st.handVelY) * dtc
 
   local axLim = math.abs(exEff) + math.abs(vffx * ffG * dtc) + math.abs(lagGX)
   local ayLim = math.abs(eyEff) + math.abs(vffy * ffG * dtc) + math.abs(lagGY)
@@ -2119,7 +2047,6 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
 
   if calm > 0.6 and zoneErr < C.CALM_STOP_ERR then
     stepX = 0; stepY = 0
-    st.handVelX = 0; st.handVelY = 0
   end
 
   st.outX = stepX
@@ -2132,8 +2059,6 @@ end
 
 local function releaseAll()
   st.antiX, st.antiY = 0, 0
-  st.handVelX = 0; st.handVelY = 0
-  st.handFatigue = 0
   st.lagX = 0; st.lagY = 0
   st.outX, st.outY = 0, 0
   st.userMoveInf = 0; st.assistT = 0
@@ -2230,7 +2155,7 @@ local function step(dt)
     fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true, false)
     st.lostTravel = num(st.lostTravel) + vlen(fx, fy)
     if st.lostTravel > C.LOST_MAX_TRAVEL or st.lostTimer > C.LOST_TRAIL_END then
-      st.handVelX, st.handVelY = 0, 0; st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0
+      st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0
     end
     sendMouseRelative(fx, fy)
     st.wasAirborne = st.targetAirborne
@@ -2285,7 +2210,7 @@ local function step(dt)
     if not st.wasHidden then st.wasHidden = true; st.hideStart = clock(); st.hideTravel = 0 end
     fx, fy = stepTrack(0, 0, 0, 0, 10, 10, dt, true, false)
     st.hideTravel = num(st.hideTravel) + vlen(fx, fy)
-    if st.hideTravel > C.LOST_MAX_TRAVEL then st.handVelX, st.handVelY = 0, 0; st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0 end
+    if st.hideTravel > C.LOST_MAX_TRAVEL then st.lagX, st.lagY = 0, 0; st.outX, st.outY = 0, 0; fx, fy = 0, 0 end
     if (clock() - st.hideStart) > C.HIDE_KEEP_TIME then dropTarget() end
   end
   sendMouseRelative(fx, fy)
