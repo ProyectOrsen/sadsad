@@ -1,4 +1,4 @@
-local Players          = game:GetService("Players")
+me arreglas un error tipo verifica todo bien y no solo valores mira necesito de q veas cual es el problema q al tener menos campo de vision o se me acerca mas la mira por alguna fucking razon el aim se vuelve muy lento es basura puedes evitar q pase eso con el campo de vision o con lo q sea que me reduce la velocidad rarisimo osea se siente normal si usa el fov ps normal pero una vez q apunto o mas bien se acerca la camara la puta mierda ya sabes se pone exageradamente lento y xq que error tiene y puedes arreglarlo tmb q no pase eso porfavor q no pase pasa completo local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "31.0.0" }
+local MY = { dead = false, conns = {}, version = "31.0.1" }
 _G.AA = MY
 
 local clock = os.clock
@@ -144,7 +144,9 @@ local C = {
   TRACK_CLOSE_D0 = 10.0,
   TRACK_CLOSE_D1 = 45.0,
   TRACK_CLOSE_GAIN_MUL = 0.85,
-  TRACK_MAX_STEP = 700.0,
+  -- ✅ FIX: TRACK_MAX_STEP ahora escala con FOV (antes era fijo 700)
+  TRACK_MAX_STEP_BASE = 700.0,
+  TRACK_MAX_STEP_FOV_SCALE = 1.8,
   TRACK_DEADZONE = 0.3,
   CALM_DEADZONE_MUL = 3.5,
   TRACK_FOV_REF = 70.0,
@@ -163,6 +165,12 @@ local C = {
   BODY_FREE_MUL = 0.5,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
+
+  -- ✅ FIX: Slack ahora se reduce con FOV bajo (antes crecía con hw sin límite)
+  LOCK_FREE_SLACK_X = 0.09,
+  LOCK_FREE_SLACK_Y = 0.07,
+  SLACK_MIN_PX = 0.45,
+  SLACK_FOV_REDUCE = 0.55,
 
   IMP_SKEW_MIN = 0.85,
   IMP_SKEW_MAX = 1.22,
@@ -220,8 +228,7 @@ local C = {
 
   SIZE_NORM_MIN = 0.8, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
-  PRED_COMP = 0.9, LOCK_FREE_SLACK_X = 0.09, LOCK_FREE_SLACK_Y = 0.07, SLACK_MIN_PX = 0.45,
-  LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
+  PRED_COMP = 0.9, LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
 
   RT_MIN = 0.04, RT_MAX = 0.09, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
@@ -364,6 +371,8 @@ local st = {
   injXX = 0, injXY = 0, injYX = 0, injYY = 0, kInjX = nil, kInjY = nil,
   camHX = {0, 0, 0}, camHY = {0, 0, 0},
   fovG = 0, fovSettleT = 0, lastFocal = nil, lastFov = nil,
+  -- ✅ FIX: Guardamos el FOV estabilizado para evitar saltos bruscos de sensibilidad
+  fovStable = 70, fovStableTarget = 70,
   npcCache = {}, npcCacheT = 0, probeT = 0.8, probeI = 0, sensRead = false,
   yankInit = false, yankX = 0, yankY = 0, yankT = 0, yankDetected = false,
   lastDropT = -10, lastSwitchTime = 0, gateClosedT = 0,
@@ -603,7 +612,8 @@ local function updateSens(dt)
     end
   end
   local vp = camera.ViewportSize
-  local focal = (vp.Y * 0.5) / math.tan(math.rad(camera.FieldOfView) * 0.5)
+  -- ✅ FIX: Usamos fovStable en lugar del FOV crudo para evitar saltos bruscos
+  local focal = (vp.Y * 0.5) / math.tan(math.rad(num(st.fovStable)) * 0.5)
   local kx = st.kInjX or ((Sep.kx and #Sep.kxs >= 6) and math.abs(Sep.kx) or st.kRadX)
   local ky = st.kInjY or ((Sep.ky and #Sep.kys >= 6) and math.abs(Sep.ky) or st.kRadY)
   if Sep.kx and #Sep.kxs >= 6 and st.kInjX then kx = clamp(kx, math.abs(Sep.kx) * 0.5, math.abs(Sep.kx) * 2.0) end
@@ -755,7 +765,11 @@ end
 
 local function updateFov(dt)
   local f = camera.FieldOfView
-  local focal = (camera.ViewportSize.Y * 0.5) / math.tan(math.rad(f) * 0.5)
+  -- ✅ FIX: Suavizamos el FOV para evitar saltos bruscos en sensibilidad
+  st.fovStableTarget = num(f)
+  st.fovStable = expDecay(num(st.fovStable), num(st.fovStableTarget), 0.12, dt)
+  
+  local focal = (camera.ViewportSize.Y * 0.5) / math.tan(math.rad(num(st.fovStable)) * 0.5)
   if st.lastFocal and st.lastFocal > 0 then
     local r = focal / st.lastFocal
     if math.abs(r - 1) > 1e-6 then
@@ -767,9 +781,10 @@ local function updateFov(dt)
     end
   end
   st.lastFocal = focal
+  -- ✅ FIX: Reducimos el reseteo de inyecciones para mantener calibración estable
   if math.abs(f - num(st.lastFov)) > 0.3 then
-    st.injXX = st.injXX * 0.4; st.injXY = st.injXY * 0.4
-    st.injYX = st.injYX * 0.4; st.injYY = st.injYY * 0.4
+    st.injXX = st.injXX * 0.7; st.injXY = st.injXY * 0.7
+    st.injYX = st.injYX * 0.7; st.injYY = st.injYY * 0.7
   end
   local rate = math.abs(f - num(st.lastFov)) / math.max(num(dt), 0.001)
   st.lastFov = f
@@ -1462,10 +1477,6 @@ local function updatePred(dt)
     st.predVz = expDecay(st.predVz, srcZ, tau, dt)
     st.predVy = expDecay(st.predVy, srcY, 0.05, dt)
   end
-  local ffm = math.sqrt(num(st.ffVx) * num(st.ffVx) + num(st.ffVz) * num(st.ffVz))
-  local ffTau = (vmag < ffm) and C.FF_VEL_TAU_DOWN or C.FF_VEL_TAU
-  st.ffVx = expDecay(st.ffVx, srcX, ffTau, dt)
-  st.ffVz = expDecay(st.ffVz, srcZ, ffTau, dt)
   local vX, vZ = srcX - num(st.predVx), srcZ - num(st.predVz)
   st.predVar = expDecay(st.predVar, math.sqrt(vX * vX + vZ * vZ), 0.10, dt)
   st.lastTargetVel = math.sqrt(num(st.predVx) * num(st.predVx) + num(st.predVz) * num(st.predVz))
@@ -1607,7 +1618,7 @@ local function computeAim(char, dt, cursor)
   if not D or not vD then return "wait" end
 
   local dist = num(st.targetWorldD)
-  local pxs = camera.ViewportSize.Y / (2 * math.max(dist, 1) * math.tan(math.rad(camera.FieldOfView) * 0.5))
+  local pxs = camera.ViewportSize.Y / (2 * math.max(dist, 1) * math.tan(math.rad(num(st.fovStable)) * 0.5))
   local hw = clamp(C.BODY_HALF_W * pxs, 3, 90)
   local feetY, headY = bodyExtents(char)
   local tpS = camera:WorldToViewportPoint(Vector3.new(root.Position.X, headY, root.Position.Z))
@@ -1971,8 +1982,10 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
     return st.outX, st.outY
   end
 
-  local slx = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_X * hw)
-  local sly = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_Y * bh)
+  -- ✅ FIX: Slack se reduce con FOV bajo para evitar zona muerta gigante
+  local fovSlackMul = lerp(C.SLACK_FOV_REDUCE, 1.0, smoothstep(30, 70, num(st.fovStable)))
+  local slx = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_X * hw * fovSlackMul)
+  local sly = math.max(C.SLACK_MIN_PX, C.LOCK_FREE_SLACK_Y * bh * fovSlackMul)
   local exs = ex - clamp(ex, -slx, slx)
   local eys = ey - clamp(ey, -sly, sly)
   local zoneErr = vlen(exs, eys)
@@ -2009,7 +2022,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local closeF = smoothstep(C.TRACK_CLOSE_D0, C.TRACK_CLOSE_D1, dist)
   gain = gain * lerp(C.TRACK_CLOSE_GAIN_MUL, 1, closeF)
 
-  local fovNorm = clamp(C.TRACK_FOV_REF / num(camera.FieldOfView), C.TRACK_FOV_MIN, C.TRACK_FOV_MAX)
+  local fovNorm = clamp(C.TRACK_FOV_REF / num(st.fovStable), C.TRACK_FOV_MIN, C.TRACK_FOV_MAX)
   gain = gain * fovNorm
 
   local sizeN = lerp(1, C.SIZE_NORM_MIN, smoothstep(C.SIZE_PX0, C.SIZE_PX1, hw))
@@ -2050,9 +2063,12 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   if math.abs(stepX) > axLim then stepX = sign(stepX) * axLim end
   if math.abs(stepY) > ayLim then stepY = sign(stepY) * ayLim end
 
+  -- ✅ FIX: TRACK_MAX_STEP ahora escala con FOV bajo (más rápido al hacer zoom)
+  local fovStepMul = lerp(C.TRACK_MAX_STEP_FOV_SCALE, 1.0, smoothstep(30, 70, num(st.fovStable)))
+  local maxStep = C.TRACK_MAX_STEP_BASE * fovStepMul
   local sm = vlen(stepX, stepY)
-  if sm > C.TRACK_MAX_STEP then
-    local s = C.TRACK_MAX_STEP / sm
+  if sm > maxStep then
+    local s = maxStep / sm
     stepX = stepX * s; stepY = stepY * s
   end
 
