@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "30.0.0" }
+local MY = { dead = false, conns = {}, version = "31.0.0" }
 _G.AA = MY
 
 local clock = os.clock
@@ -152,11 +152,21 @@ local C = {
   TRACK_FOV_MAX = 2.2,
   TRACK_TV0 = 2.0,
   TRACK_TV1 = 16.0,
-  TRACK_NOISE_AMP = 0.08,
+  TRACK_NOISE_AMP = 0.18,
+  TRACK_NOISE_FREQ = 0.45,
   TRACK_IMPULSE_MUL = 0.5,
+  TRACK_CURVE_ENABLE = true,
+  TRACK_CURVE_MAX = 0.13,
+  TRACK_CURVE_FREQ = 0.5,
+  TRACK_CURVE_ERR0 = 8.0,
+  TRACK_CURVE_ERR1 = 60.0,
   BODY_FREE_MUL = 0.5,
   BODY_FREE_FRAC = 0.7,
   DT_MAX = 0.025,
+
+  IMP_SKEW_MIN = 0.85,
+  IMP_SKEW_MAX = 1.22,
+  IMP_T_VAR = 0.2,
 
   CALM_VEL = 2.0,
   CALM_ERR_FRAC = 0.8,
@@ -183,7 +193,7 @@ local C = {
   ACQ_T_MAX = 0.28,
   ACQ_T_PER_PX = 0.0008,
   ACQ_Y_SCALE = 0.85,
-  ACQ_ARC = 0.012,
+  ACQ_ARC = 0.035,
 
   CATCH_ENABLE = true,
   CATCH_ERR_MIN = 26.0,
@@ -199,14 +209,14 @@ local C = {
   CATCH_Y_SCALE = 0.8,
   CATCH_GROW_RATE = 0.2,
   CATCH_VEL_MIN = 9.0,
-  CATCH_ARC = 0.008,
+  CATCH_ARC = 0.03,
 
   AIRFLICK_ENABLE = true,
   AIRFLICK_VY_MIN = 8.0,
   AIRFLICK_GAIN = 0.8,
   AIRFLICK_T = 0.10,
   AIRFLICK_COOLDOWN = 0.25,
-  AIRFLICK_ARC = 0.015,
+  AIRFLICK_ARC = 0.04,
 
   SIZE_NORM_MIN = 0.8, SIZE_PX0 = 30.0, SIZE_PX1 = 90.0,
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
@@ -304,7 +314,7 @@ local C = {
   HUMAN_FLICK_T_MAX = 0.16,
   HUMAN_FLICK_T_PER_PX = 0.0005,
   HUMAN_FLICK_COOLDOWN = 0.2,
-  HUMAN_FLICK_ARC = 0.015,
+  HUMAN_FLICK_ARC = 0.04,
   HUMAN_FLICK_CANCEL_UM = 30.0,
   HUMAN_FLICK_Y_SCALE = 0.6,
 
@@ -343,7 +353,7 @@ local st = {
   lastErrX = 0, lastErrY = 0, vffX = 0, vffY = 0, vffSmX = 0, vffSmY = 0, zoneN = 0,
   aimWorld = nil, aimVisible = true, hidden = false, hiddenT = 0, wasHidden = false, hideStart = 0,
   lostTimer = 0, lostTravel = 0, hideTravel = 0,
-  humanT = rnd() * 100, tremorT = rnd() * 100, driftT = rnd() * 100,
+  humanT = rnd() * 100, tremorT = rnd() * 100, driftT = rnd() * 100, curveT = rnd() * 100,
 
   userMoveInf = 0, userVelX = 0, userVelY = 0, mouseSpeedSmooth = 0, mouseDeltaX = 0, mouseDeltaY = 0,
   assistT = 0, downHold = 0,
@@ -1718,18 +1728,21 @@ local function computeAim(char, dt, cursor)
   return "ok", ex, ey, st.vffSmX, st.vffSmY, hw, bh
 end
 
-local function newImpulse(dx, dy, tx, ty, arc)
+local function newImpulse(dx, dy, tx, ty, arc, skew)
   local dm = vlen(dx, dy)
   local px, py = 0, 0
   if dm > 0.5 then px, py = -dy / dm, dx / dm end
   return { dx = num(dx), dy = num(dy), tx = math.max(num(tx), 0.03), ty = math.max(num(ty), 0.03),
-           age = 0, ppx = 0, ppy = 0, parc = 0, perpX = px, perpY = py, arc = num(arc), done = false }
+           age = 0, ppx = 0, ppy = 0, parc = 0, perpX = px, perpY = py, arc = num(arc),
+           skew = clamp(skew, 0.6, 1.6), done = false }
 end
 
 local function stepImpulse(im, dt)
   im.age = num(im.age) + num(dt)
-  local sx = clamp(im.age / im.tx, 0, 1)
-  local sy = clamp(im.age / im.ty, 0, 1)
+  local rx = clamp(im.age / im.tx, 0, 1)
+  local ry = clamp(im.age / im.ty, 0, 1)
+  local sx = rx ^ num(im.skew)
+  local sy = ry ^ num(im.skew)
   local nx = minJerkPos(sx)
   local ny = minJerkPos(sy)
   local ix = num(im.dx) * (nx - num(im.ppx))
@@ -1748,6 +1761,9 @@ end
 local function overshootFor(dist, ovMin, ovMax, d0, d1)
   return lerp(ovMin, ovMax, smoothstep(d0, d1, dist)) * rRange(0.7, 1.3)
 end
+
+local function randSkew() return rRange(C.IMP_SKEW_MIN, C.IMP_SKEW_MAX) end
+local function randTVar() return rRange(1 - C.IMP_T_VAR, 1 + C.IMP_T_VAR) end
 
 local function updateAcquire(dt, ex, ey, eMag)
   if not C.ACQ_ENABLE then st.needAcq = false return 0, 0 end
@@ -1770,13 +1786,13 @@ local function updateAcquire(dt, ex, ey, eMag)
   if cm < 8 then return 0, 0 end
   local dist = num(st.targetWorldD)
   local T = clamp(C.ACQ_T_MIN + cm * C.ACQ_T_PER_PX, C.ACQ_T_MIN, C.ACQ_T_MAX)
-  T = T * lerp(0.9, 1.2, smoothstep(20, 120, dist)) * rRange(0.92, 1.08)
+  T = T * lerp(0.9, 1.2, smoothstep(20, 120, dist)) * randTVar()
   local ov = overshootFor(dist, C.ACQ_OV_MIN, C.ACQ_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
   local gain = C.ACQ_GAIN * (1 + ov)
   local dx = cx * gain
   local dy = cy * gain * C.ACQ_Y_SCALE
   local arc = cm * C.ACQ_ARC * num(st.arcBias) * rRange(0.5, 1.0)
-  st.acqImp = newImpulse(dx, dy, T, T * rRange(1.0, 1.15), arc)
+  st.acqImp = newImpulse(dx, dy, T, T * rRange(1.0, 1.15), arc, randSkew())
   return 0, 0
 end
 
@@ -1810,14 +1826,14 @@ local function updateCatchFlick(dt, ex, ey, eMag, busy)
 
   local dist = num(st.targetWorldD)
   local T = clamp(C.CATCH_T_MIN + cm * C.CATCH_T_PER_PX, C.CATCH_T_MIN, C.CATCH_T_MAX)
-  T = T * rRange(0.9, 1.1)
+  T = T * randTVar()
   local ov = overshootFor(dist, C.CATCH_OV_MIN, C.CATCH_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
   local gain = C.CATCH_GAIN * (1 + ov)
   local dx = cx * gain
   local dy = cy * gain * C.CATCH_Y_SCALE
   local arc = cm * C.CATCH_ARC * num(st.arcBias) * rRange(0.4, 1.0)
 
-  st.catchImp = newImpulse(dx, dy, T, T * rRange(1.0, 1.15), arc)
+  st.catchImp = newImpulse(dx, dy, T, T * rRange(1.0, 1.15), arc, randSkew())
   st.catchCd = C.CATCH_COOLDOWN
   return 0, 0
 end
@@ -1850,7 +1866,7 @@ local function updateAirFlick(dt, ex, ey, eMag, busy)
   local dx = cx * gain
   local dy = cy * gain * 0.85
   local arc = cm * C.AIRFLICK_ARC * num(st.arcBias) * rRange(0.6, 1.0)
-  st.airImp = newImpulse(dx, dy, C.AIRFLICK_T, C.AIRFLICK_T * 1.1, arc)
+  st.airImp = newImpulse(dx, dy, C.AIRFLICK_T * randTVar(), C.AIRFLICK_T * 1.1, arc, randSkew())
   st.airCd = C.AIRFLICK_COOLDOWN
   return 0, 0
 end
@@ -1879,14 +1895,14 @@ local function updateHumanFlick(dt, ex, ey, eMag, busy)
 
   local dist = num(st.targetWorldD)
   local T = clamp(C.HUMAN_FLICK_T_MIN + cm * C.HUMAN_FLICK_T_PER_PX, C.HUMAN_FLICK_T_MIN, C.HUMAN_FLICK_T_MAX)
-  T = T * rRange(0.9, 1.1)
+  T = T * randTVar()
   local ov = overshootFor(dist, C.ACQ_OV_MIN, C.ACQ_OV_MAX, C.ACQ_OV_D0, C.ACQ_OV_D1)
   local gain = C.HUMAN_FLICK_GAIN * (1 + ov)
   local dx = cx * gain
   local dy = cy * gain * C.HUMAN_FLICK_Y_SCALE
   local arc = cm * C.HUMAN_FLICK_ARC * num(st.arcBias) * rRange(0.5, 1.0)
 
-  st.humanFlick = newImpulse(dx, dy, T, T * rRange(1.0, 1.2), arc)
+  st.humanFlick = newImpulse(dx, dy, T, T * rRange(1.0, 1.2), arc, randSkew())
   st.humanFlickCd = C.HUMAN_FLICK_COOLDOWN
   return 0, 0
 end
@@ -1963,6 +1979,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   st.zoneN = zoneErr / hw
 
   st.humanT = num(st.humanT) + num(dt)
+  st.curveT = num(st.curveT) + num(dt)
   local assist = C.BASE_ASSIST * (1 + ((st.assistT > 0) and C.ASSIST_MOVE_GAIN or 0))
   assist = assist * lerp(1, C.USER_MOVE_MIN_GAIN, st.userMoveInf)
 
@@ -1996,7 +2013,7 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   gain = gain * fovNorm
 
   local sizeN = lerp(1, C.SIZE_NORM_MIN, smoothstep(C.SIZE_PX0, C.SIZE_PX1, hw))
-  local noiseMul = 1 + C.TRACK_NOISE_AMP * fbm1(st.humanT * 0.6, 910, 2)
+  local noiseMul = 1 + C.TRACK_NOISE_AMP * fbm1(st.humanT * C.TRACK_NOISE_FREQ, 910, 3)
   gain = gain * sizeN * assist * num(st.omegaMul) * noiseMul
 
   if impulseActive then gain = gain * C.TRACK_IMPULSE_MUL end
@@ -2019,6 +2036,14 @@ local function stepTrack(ex, ey, vffx, vffy, hw, bh, dt, coast, impulseActive)
   local lagGY = C.LAG_ENABLE and num(st.lagY) * C.LAG_GAIN * dtc or 0
   local stepX = exEff * num(st.alphaX) + vffx * ffG * dtc + lagGX
   local stepY = eyEff * num(st.alphaY) * ayMul + vffy * ffG * dtc * ayMul + lagGY * ayMul
+
+  if C.TRACK_CURVE_ENABLE then
+    local curveEnv = smoothstep(C.TRACK_CURVE_ERR0, C.TRACK_CURVE_ERR1, zoneErr) * (1 - calm)
+    local curveAng = fbm1(st.curveT * C.TRACK_CURVE_FREQ, 950, 2) * C.TRACK_CURVE_MAX * curveEnv
+    if math.abs(curveAng) > 0.0005 then
+      stepX, stepY = rotate2D(stepX, stepY, curveAng)
+    end
+  end
 
   local axLim = math.abs(exEff) + math.abs(vffx * ffG * dtc) + math.abs(lagGX)
   local ayLim = math.abs(eyEff) + math.abs(vffy * ffG * dtc) + math.abs(lagGY)
