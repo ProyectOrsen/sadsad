@@ -27,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "31.0.3" }
+local MY = { dead = false, conns = {}, version = "31.0.4" }
 _G.AA = MY
 
 local clock = os.clock
@@ -228,7 +228,6 @@ local C = {
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
   PRED_COMP = 0.9, LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
 
-  -- ✅ RT MÁS LENTO (reacción más lenta a distancia media/cercana)
   RT_MIN = 0.09, RT_MAX = 0.16, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.9, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
   RT_CLOSE_MUL = 0.75,
@@ -1194,6 +1193,7 @@ local function getCandidates(cursor, fovR, currentChar)
     if hasFilter("Visible") then
       visible = Vis.modelVisible(char, probe, isCurrent)
       trueVisible = visible
+      if not visible and isCurrent and (clock() - st.lastVisTime) < 0.15 then visible = true end
     end
     if not visible and not isCurrent then return end
     if hasFilter("Team") then
@@ -1608,9 +1608,7 @@ local function computeAim(char, dt, cursor)
     pushAim(now - 1.2, base, vel)
     pushAim(now - 0.6, base, vel)
   end
-  if vis then
-    pushAim(now, base, vel)
-  end
+  pushAim(now, base, vel)
   updateRT(dt)
 
   local D, vD = sampleAim(now - num(st.rt))
@@ -1694,12 +1692,10 @@ local function computeAim(char, dt, cursor)
   local ps = camera:WorldToViewportPoint(P)
   if ps.Z <= 0 then return "hidden" end
 
-  if vis then
-    if not st.perceived then
-      st.perceived = P
-    else
-      st.perceived = st.perceived:Lerp(P, 1 - math.exp(-num(dt) / C.PERCEIVE_TAU))
-    end
+  if not st.perceived then
+    st.perceived = P
+  else
+    st.perceived = st.perceived:Lerp(P, 1 - math.exp(-num(dt) / C.PERCEIVE_TAU))
   end
 
   local p0 = camera:WorldToViewportPoint(st.perceived)
