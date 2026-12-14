@@ -1,3 +1,4 @@
+local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -26,7 +27,7 @@ task.wait(0.12)
 local camera = workspace.CurrentCamera
 if not player.Character then player.CharacterAdded:Wait() end
 
-local MY = { dead = false, conns = {}, version = "31.0.2" }
+local MY = { dead = false, conns = {}, version = "31.0.3" }
 _G.AA = MY
 
 local clock = os.clock
@@ -124,7 +125,6 @@ local C = {
   WALLCHECK = true, TRANSP_BYPASS = 0.95,
   WB_SOFT = { Glass = true, ForceField = true },
   VIS_TARGET_RADIUS = 0.45, VIS_RAY_BUDGET = 28, VIS_TTL = 0.05, VIS_HYST = 2,
-  -- ✅ FIX: Reducido HIDE_GRACE para detectar paredes más rápido
   HIDE_GRACE = 0.03, HIDE_KEEP_TIME = 0.5,
 
   SWITCH_STEER_SPEED = 180.0, STEER_HOLD_TAU = 0.35, KEEP_BONUS = 5.0, SCORE_DIST_W = 0.03,
@@ -132,13 +132,13 @@ local C = {
   RECENT_DROP_T = 0.5, STICKY_GRACE = 2.0, YANK_PIXELS = 250.0, YANK_TIME = 0.10,
   RELEASE_INTENT_SPEED = 110.0, RELEASE_INTENT_ALONG = -0.25, RELEASE_INTENT_TIME = 0.09,
 
-  TRACK_GAIN_SLOW = 12.0,
-  TRACK_GAIN_FAST = 22.0,
+  TRACK_GAIN_SLOW = 14.0,
+  TRACK_GAIN_FAST = 26.0,
   TRACK_LARGE_MUL = 0.35,
   TRACK_ERR_SOFT0 = 30.0,
   TRACK_ERR_SOFT1 = 120.0,
-  TRACK_ALPHA_MAX_FAR = 0.55,
-  TRACK_ALPHA_MAX_NEAR = 0.45,
+  TRACK_ALPHA_MAX_FAR = 0.65,
+  TRACK_ALPHA_MAX_NEAR = 0.55,
   TRACK_ALPHA_RAMP = 0.03,
   TRACK_ALPHA_RAMP_DOWN = 0.06,
   TRACK_CLOSE_D0 = 10.0,
@@ -228,9 +228,10 @@ local C = {
   PERSONA_MIN = 0.95, PERSONA_MAX = 1.08,
   PRED_COMP = 0.9, LOST_MAX_TRAVEL = 70.0, LOST_TRAIL_END = 0.9,
 
-  RT_MIN = 0.04, RT_MAX = 0.09, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.85, RT_V0 = 2.0, RT_V1 = 16.0,
+  -- ✅ RT MÁS LENTO (reacción más lenta a distancia media/cercana)
+  RT_MIN = 0.09, RT_MAX = 0.16, RT_SLOW_MUL = 1.0, RT_FAST_MUL = 0.9, RT_V0 = 2.0, RT_V1 = 16.0,
   RT_RETARGET_MIN = 0.3, RT_RETARGET_MAX = 0.8,
-  RT_CLOSE_MUL = 0.65,
+  RT_CLOSE_MUL = 0.75,
   RT_CLOSE_D0 = 15.0, RT_CLOSE_D1 = 50.0,
 
   PRED_K = 0.9, LEAD_MAX = 6.0, SURFACE_MARGIN = 1.5,
@@ -265,7 +266,6 @@ local C = {
   FLOOR_MIN_OFFSET = 1.2,
 
   SAME_HEIGHT = 3.0, HIGH_ZONE_T = 0.10, MID_ZONE_T = 0.22, LOW_ZONE_T = 0.45,
-  -- ✅ FIX: Aumentada variación vertical para apuntado más natural
   VERT_WANDER_CLOSE = 0.08,
   BODY_FREE_Y = 0.5,
 
@@ -280,7 +280,6 @@ local C = {
   PERC_V0 = 1.5, PERC_V1 = 5.0,
   LAPSE_RATE = 0.1, LAPSE_MIN = 0.03, LAPSE_MAX = 0.07,
 
-  -- ✅ FIX: Aumentada frecuencia y velocidad de cambio de zona para variación natural
   ZONE_T_MIN = 0.10, ZONE_T_MAX = 0.45, ZONE_T_FIRST_MIN = 0.2, ZONE_NO_HEAD_T = 1.5,
   ZONE_FREQ = 0.28, ZONE_TAU = 0.22, AIM_LATERAL_VARY = 0.18,
   AIR_AIM_T_SHIFT = 0.02,
@@ -351,7 +350,7 @@ local st = {
   leadX = 0, leadY = 0, leadZ = 0, calm = 0,
 
   buf = {}, prefill = false, perceived = nil, lapse = 0,
-  rt = 0.07, rtTarget = 0.07, rtTimer = 0,
+  rt = 0.12, rtTarget = 0.12, rtTimer = 0,
   omegaMul = 1.0,
 
   alphaX = 0, alphaY = 0,
@@ -1061,7 +1060,6 @@ local function computeAimWorld(char, dt)
   local isClose = num(st.targetWorldD) < 42
   local closeFactor = isClose and (1 - smoothstep(12, 42, st.targetWorldD)) or 0
 
-  -- ✅ FIX: Aumentada variación del ruido para apuntado más natural
   local v = clamp(fbm1(s.noiseT * C.ZONE_FREQ, 400 + s.seed, 3) * 2.5, -1, 1) * noiseMul
   local normalTgt = lerp(C.ZONE_T_MIN, C.ZONE_T_MAX, v * 0.5 + 0.5)
 
@@ -1080,7 +1078,6 @@ local function computeAimWorld(char, dt)
   local y = lerp(topY, botY, t)
   if st.groundY then y = math.max(y, num(st.groundY) + C.FLOOR_MIN_OFFSET) end
 
-  -- ✅ FIX: Aumentado wander vertical y lateral para variación natural
   local vertWander = fbm1(s.noiseT * 0.4, 500 + s.seed, 3) * 0.12 * (1 - closeFactor * (1 - C.VERT_WANDER_CLOSE)) * noiseMul
   if dY < C.SAME_HEIGHT then vertWander = vertWander * 0.25 end
   vertWander = vertWander * (1 - vcFactor * 0.6)
@@ -1197,7 +1194,6 @@ local function getCandidates(cursor, fovR, currentChar)
     if hasFilter("Visible") then
       visible = Vis.modelVisible(char, probe, isCurrent)
       trueVisible = visible
-      -- ✅ FIX: Eliminado grace period de visibilidad para no apuntar a través de paredes
     end
     if not visible and not isCurrent then return end
     if hasFilter("Team") then
@@ -1593,7 +1589,6 @@ local function computeAim(char, dt, cursor)
   local vis, altPos = Vis.modelVisible(char, base, true)
   if not vis then
     st.hiddenT = num(st.hiddenT) + num(dt)
-    -- ✅ FIX: Cuando no es visible, NO actualizar perceived ni aimWorld
     if st.hiddenT > C.HIDE_GRACE then 
       st.aimVisible = false 
       return "hidden" 
@@ -1601,7 +1596,6 @@ local function computeAim(char, dt, cursor)
   else
     st.hiddenT = 0
     if altPos and altPos ~= base then base = altPos end
-    -- ✅ FIX: Solo actualizar perceived cuando es visible
     st.aimWorld = base
   end
   st.aimVisible = vis
@@ -1614,7 +1608,6 @@ local function computeAim(char, dt, cursor)
     pushAim(now - 1.2, base, vel)
     pushAim(now - 0.6, base, vel)
   end
-  -- ✅ FIX: Solo pushear al buffer cuando es visible
   if vis then
     pushAim(now, base, vel)
   end
@@ -1701,7 +1694,6 @@ local function computeAim(char, dt, cursor)
   local ps = camera:WorldToViewportPoint(P)
   if ps.Z <= 0 then return "hidden" end
 
-  -- ✅ FIX: Solo actualizar perceived cuando es visible
   if vis then
     if not st.perceived then
       st.perceived = P
@@ -2237,7 +2229,6 @@ local function step(dt)
     local impulseActive = (st.acqImp ~= nil) or (st.catchImp ~= nil) or (st.airImp ~= nil) or (st.humanFlick ~= nil)
     fx, fy = stepTrack(ex, ey, vffx, vffy, hw, bh, dt, false, impulseActive)
 
-    local impG = (1 - st.userMoveInf)
     fx = num(fx) + acqX + airX + catchX + flickX + vboostX + tremX
     fy = num(fy) + acqY + airY + catchY + flickY + vboostY + tremY
 
