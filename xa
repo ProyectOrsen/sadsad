@@ -1,4 +1,3 @@
-me arreglas un error tipo verifica todo bien y no solo valores mira necesito de q veas cual es el problema q al tener menos campo de vision o se me acerca mas la mira por alguna fucking razon el aim se vuelve muy lento es basura puedes evitar q pase eso con el campo de vision o con lo q sea que me reduce la velocidad rarisimo osea se siente normal si usa el fov ps normal pero una vez q apunto o mas bien se acerca la camara la puta mierda ya sabes se pone exageradamente lento y xq que error tiene y puedes arreglarlo tmb q no pase eso porfavor q no pase pasa completo local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
